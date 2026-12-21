@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Annotator — Annotation Platform</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <span class="brand">Annotation Platform</span>
+    <span class="links">
+      <a data-role="admin" href="/admin">Admin</a>
+      <a data-role="lead" href="/lead">Lead</a>
+      <a data-role="annotator" href="/annotator">Annotator</a>
+    </span>
+    <span class="who" id="nav-user"></span>
+    <button class="secondary" id="logout-btn" type="button">Logout</button>
+  </header>
+  <main>
+    <h1>My assignments</h1>
+    <p><button type="button" id="launch-labelme-btn">Open in labelme</button>
+      <span class="muted small">Uses a one-time launch token via the <code>labelme-platform://</code> protocol handler.</span></p>
+
+    <section class="card" id="summary-section">
+      <h2>My work summary <span class="muted small">live, updates every 3 seconds</span></h2>
+      <div class="row" id="summary-cards">
+        <span class="badge">Videos: 0</span>
+        <span class="badge st-assigned">Pending: 0</span>
+        <span class="badge st-submitted">Awaiting review: 0</span>
+        <span class="badge st-approved">Approved: 0</span>
+        <span class="badge st-rejected">Rejected: 0</span>
+        <span class="badge st-manual_link">Data items: 0</span>
+      </div>
+      <table>
+        <thead><tr><th>Project</th><th>Type</th><th>Labels ver</th><th>Videos</th><th>Video statuses</th><th>Data items</th><th>Data statuses</th><th>Approved</th></tr></thead>
+        <tbody id="projects-body"><tr><td colspan="8" class="muted">Loading...</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="rejections-section" style="display:none">
+      <h2>Rejected submissions - revision needed</h2>
+      <p class="muted small" style="margin-top:0">Rejection reasons from your lead are shown here and in your labelme menu.</p>
+      <table>
+        <thead><tr><th>Submission</th><th>Project</th><th>Version</th><th>Reject reason</th><th>Review comment</th><th>Submitted</th></tr></thead>
+        <tbody id="rejections-body"></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="data-section">
+      <h2>Assigned data items</h2>
+      <p class="muted small" style="margin-top:0">
+        Images, videos and zips assigned from the centralized intake list.
+        Download opens a short-lived presigned URL for the single stored object.
+      </p>
+      <table>
+        <thead><tr><th>ID</th><th>Project</th><th>Kind</th><th>Name / key</th><th>Status</th><th>ZIP contents</th><th>Actions</th></tr></thead>
+        <tbody id="data-items-body"><tr><td colspan="7" class="muted">Loading...</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="progress-section">
+      <h2>Progress reports</h2>
+      <p class="muted small" style="margin-top:0">
+        Save per-dataset frame progress snapshots (also used by dashboard and
+        labelme upload flows). One report per annotator / project / date / dataset.
+      </p>
+      <form id="progress-form" class="row">
+        <label class="inline">Project <select id="progress-project" required></select></label>
+        <label class="inline">Date <input type="date" id="progress-date" required></label>
+        <label class="inline">Dataset <input id="progress-dataset" required placeholder="road-signs-images"></label>
+        <label class="inline">Frames total <input type="number" id="progress-total" min="0" value="0" required></label>
+        <label class="inline">Frames done <input type="number" id="progress-done" min="0" value="0" required></label>
+        <button type="submit">Report progress</button>
+      </form>
+      <table>
+        <thead><tr><th>ID</th><th>Project</th><th>Date</th><th>Dataset</th><th>Frames done / total</th><th>Percent</th><th>Updated</th></tr></thead>
+        <tbody id="progress-body"><tr><td colspan="7" class="muted">No progress reports yet.</td></tr></tbody>
+      </table>
+    </section>
+    <section class="card" id="batches-section">
+      <h2>Dataset packages for review</h2>
+      <p class="muted small" style="margin-top:0">
+        Package an annotated folder of images + labelme JSON files in the browser
+        (or upload a canonical <code>.zip</code> built by labelme). The package is
+        split into upload parts, merged and validated server-side, then submitted
+        for lead review. Rejected packages show the review reason and can be
+        uploaded again as a new version.
+      </p>
+      <form id="batch-form" class="row">
+        <label class="inline">Project <select id="batch-project" required></select></label>
+        <label class="inline">Date <input type="date" id="batch-date" required></label>
+        <label class="inline">Dataset <input id="batch-dataset" required placeholder="road-signs"></label>
+        <label class="inline">Annotated folder
+          <input type="file" id="batch-folder" webkitdirectory multiple>
+        </label>
+        <label class="inline">or canonical zip
+          <input type="file" id="batch-zip" accept=".zip,application/zip">
+        </label>
+        <label class="inline">Frames total <input type="number" id="batch-frames-total" min="0" value="0"></label>
+        <label class="inline">Frames done <input type="number" id="batch-frames-done" min="0" value="0"></label>
+        <button type="submit" id="batch-upload-btn">Package &amp; upload</button>
+      </form>
+      <div id="batch-progress" class="muted small"></div>
+      <table>
+        <thead><tr><th>ID</th><th>Project</th><th>Date</th><th>Dataset</th><th>Ver</th><th>Status</th><th>Frames done / total</th><th>Parts</th><th>Review</th></tr></thead>
+        <tbody id="batches-body"><tr><td colspan="9" class="muted">No dataset uploads yet.</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <p class="muted small" style="margin-top:0">
+        Only videos assigned to you are shown. Use the <b>labelme → Platform</b> menu
+        (Login, Refresh My Assignments, Download Selected Video, Extract Frames,
+        Load Project Labels, Submit Annotations, Upload Dataset Package) to annotate
+        and submit. Status refreshes live every 3 seconds.
+      </p>
+      <table>
+        <thead><tr><th>ID</th><th>Project</th><th>Video</th><th>Status</th><th>Submission</th><th>Version history</th><th>Actions</th></tr></thead>
+        <tbody id="videos-body"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+  <script>
+    (async function () {
+      const P = window.Platform;
+      const esc = P.esc;
+      const user = await P.requireRole("annotator");
+      if (!user) return;
+
+      let lastSig = "";
+      let lastSummarySig = "";
+      let lastDataSig = "";
+      let lastProgressSig = "";
+      let lastBatchSig = "";
+      const state = { dataItems: [], progress: [], projects: [], batches: [] };
+
+      function statusCountsText(counts) {
+        const keys = Object.keys(counts || {});
+        if (!keys.length) return '<span class="muted">-</span>';
+        return keys.map(function (k) { return P.badge(k) + " " + counts[k]; }).join(" ");
+      }
+
+      function renderSummary(summary) {
+        const cards = document.getElementById("summary-cards");
+        const v = summary.videos || {};
+        const d = summary.data_items || {};
+        cards.innerHTML =
+          '<span class="badge">Videos: ' + (v.total || 0) + "</span>" +
+          '<span class="badge st-assigned">Pending: ' + (v.pending || 0) + "</span>" +
+          '<span class="badge st-submitted">Awaiting review: ' + (v.submitted || 0) + "</span>" +
+          '<span class="badge st-approved">Approved: ' + (v.approved || 0) + "</span>" +
+          '<span class="badge st-rejected">Rejected: ' + (v.rejected || 0) + "</span>" +
+          '<span class="badge st-manual_link">Data items: ' + (d.total || 0) + " (" + (d.approved || 0) + " approved)</span>";
+        const body = document.getElementById("projects-body");
+        const projects = summary.projects || [];
+        state.projects = projects;
+        if (!projects.length) {
+          body.innerHTML = '<tr><td colspan="8" class="muted">No projects with assigned work yet.</td></tr>';
+        } else {
+          body.innerHTML = projects.map(function (p) {
+            return "<tr><td><b>" + esc(p.project_name || p.project_id) + "</b></td><td>" +
+              '<span class="badge">' + esc(p.project_type || "-") + "</span></td><td>" +
+              (p.labels_version !== null && p.labels_version !== undefined ? "v" + p.labels_version : "-") +
+              "</td><td>" + p.videos_total + " (" + p.videos_approved + " approved)</td><td>" +
+              statusCountsText(p.videos_by_status) + "</td><td>" + p.data_total + " (" +
+              p.data_approved + " approved)</td><td>" + statusCountsText(p.data_by_status) +
+              "</td><td>" + (p.videos_approved + p.data_approved) + "</td></tr>";
+          }).join("");
+        }
+        const rejections = summary.rejections || [];
+        const section = document.getElementById("rejections-section");
+        const rbody = document.getElementById("rejections-body");
+        if (!rejections.length) {
+          section.style.display = "none";
+        } else {
+          section.style.display = "";
+          rbody.innerHTML = rejections.map(function (r) {
+            const comment = r.review && r.review.comment ? esc(r.review.comment) : '<span class="muted">-</span>';
+            return "<tr><td>" + r.submission_id + "</td><td>" + esc(r.project_name) + "</td><td>v" +
+              r.version + "</td><td>" + P.badge("rejected") + " <b>" + esc(r.reject_reason || "") +
+              "</b></td><td>" + comment + "</td><td class=\"small\">" + esc(P.fmtDate(r.submitted_at)) +
+              "</td></tr>";
+          }).join("");
+        }
+        populateProgressProjects();
+        populateBatchProjects();
+        renderProgress();
+      }
+
+      async function refreshSummary(force) {
+        const summary = await P.api("/api/annotator/summary");
+        const sig = JSON.stringify(summary);
+        if (!force && sig === lastSummarySig) return summary;
+        lastSummarySig = sig;
+        renderSummary(summary);
+        return summary;
+      }
+
+      function render(videos) {
+        const body = document.getElementById("videos-body");
+        if (!videos.length) {
+          body.innerHTML = '<tr><td colspan="7" class="muted">No videos assigned to you yet.</td></tr>';
+          return;
+        }
+        body.innerHTML = videos.map(function (v) {
+          const latest = v.latest_submission;
+          let subCell = '<span class="muted">-</span>';
+          if (latest) {
+            subCell = "v" + latest.version + " " + P.badge(latest.status);
+            if (latest.status === "rejected" && latest.reject_reason) {
+              subCell += '<div class="badge st-rejected" style="white-space:normal; margin-top:4px; display:block">Reason: ' +
+                esc(latest.reject_reason) + "</div>";
+            }
+            if (latest.review && latest.review.comment) {
+              subCell += '<div class="small muted">Comment: ' + esc(latest.review.comment) + "</div>";
+            }
+          }
+          const history = (v.submissions || []).map(function (s) {
+            let line = "v" + s.version + " " + P.badge(s.status);
+            if (s.reject_reason) line += '<div class="small"><b>Reason:</b> ' + esc(s.reject_reason) + "</div>";
+            if (s.review && s.review.comment) {
+              line += '<div class="small muted">Comment: ' + esc(s.review.comment) + "</div>";
+            }
+            line += '<div class="small muted">' + esc(P.fmtDate(s.submitted_at)) + "</div>";
+            return '<div style="margin-bottom:6px">' + line + "</div>";
+          }).join("") || '<span class="muted">-</span>';
+          const canDownload = ["assigned", "downloaded", "in_progress", "rejected"].indexOf(v.status) >= 0;
+          const canStart = ["assigned", "downloaded", "rejected"].indexOf(v.status) >= 0;
+          let actions = "";
+          if (canDownload) {
+            actions += '<button type="button" data-download="' + v.assignment_id + '">Download video</button> ';
+          }
+          if (canStart) {
+            actions += '<button type="button" class="secondary" data-start="' + v.assignment_id + '">Start annotation</button>';
+          }
+          if (v.status === "submitted") {
+            actions += '<span class="muted small">Waiting for lead review</span>';
+          }
+          if (v.status === "approved") {
+            actions += '<span class="badge st-approved">Approved</span>';
+          }
+          return "<tr><td>" + v.assignment_id + "</td><td>" + esc(v.project_name) +
+            "</td><td><code>" + esc(v.s3_key) + "</code></td><td>" + P.badge(v.status) +
+            "</td><td>" + subCell + '</td><td class="small">' + history + "</td><td>" + actions + "</td></tr>";
+        }).join("");
+      }
+
+      async function refreshVideos(force) {
+        const videos = await P.api("/api/annotator/videos");
+        const sig = JSON.stringify(videos);
+        if (!force && sig === lastSig) return videos;
+        lastSig = sig;
+        render(videos);
+        return videos;
+      }
+
+      function renderDataItems() {
+        const body = document.getElementById("data-items-body");
+        const items = state.dataItems;
+        if (!items.length) {
+          body.innerHTML = '<tr><td colspan="7" class="muted">No data items assigned to you yet.</td></tr>';
+          return;
+        }
+        body.innerHTML = items.map(function (item) {
+          const canDownload = ["assigned", "downloaded", "in_progress", "rejected"].indexOf(item.status) >= 0;
+          const zip = (item.zip_entries || []).slice(0, 8).map(function (e) {
+            return esc(e.name);
+          }).join("<br>") + ((item.zip_entries || []).length > 8 ? "<br>... +" + (item.zip_entries.length - 8) + " more" : "");
+          const actions = canDownload
+            ? '<button type="button" data-data-download="' + item.id + '">Download</button>'
+            : '<span class="muted small">-</span>';
+          return "<tr><td>" + item.id + "</td><td>" + esc(item.project_name || item.project_id) +
+            "</td><td>" + P.badge(item.kind) + "</td><td><b>" + esc(item.name) +
+            '</b><div class="small"><code>' + esc(item.storage_key) + "</code></div></td><td>" +
+            P.badge(item.status) + '</td><td class="small">' + (zip || '<span class="muted">-</span>') +
+            "</td><td>" + actions + "</td></tr>";
+        }).join("");
+      }
+
+      async function refreshDataItems(force) {
+        const items = await P.api("/api/annotator/data-items");
+        const sig = JSON.stringify(items);
+        if (!force && sig === lastDataSig) return items;
+        lastDataSig = sig;
+        state.dataItems = items;
+        renderDataItems();
+        return items;
+      }
+
+      function populateProgressProjects() {
+        const sel = document.getElementById("progress-project");
+        const prev = sel.value;
+        sel.innerHTML = state.projects.map(function (p) {
+          return '<option value="' + p.project_id + '">' + esc(p.project_name || p.project_id) + "</option>";
+        }).join("") || '<option value="">No assigned projects</option>';
+        if (prev && Array.from(sel.options).some(function (o) { return o.value === prev; })) {
+          sel.value = prev;
+        }
+      }
+
+      function renderProgress() {
+        const body = document.getElementById("progress-body");
+        const rows = state.progress || [];
+        if (!rows.length) {
+          body.innerHTML = '<tr><td colspan="7" class="muted">No progress reports yet.</td></tr>';
+          return;
+        }
+        body.innerHTML = rows.map(function (r) {
+          return "<tr><td>" + r.id + "</td><td>" + esc(r.project_name || r.project_id) +
+            "</td><td>" + esc(r.date) + "</td><td>" + esc(r.dataset_name) + "</td><td>" +
+            r.frames_done + " / " + r.frames_total + "</td><td>" + r.percent + "%</td><td class=\"small\">" +
+            esc(P.fmtDate(r.updated_at)) + "</td></tr>";
+        }).join("");
+      }
+
+      function populateBatchProjects() {
+        const sel = document.getElementById("batch-project");
+        const prev = sel.value;
+        sel.innerHTML = state.projects.map(function (p) {
+          return '<option value="' + p.project_id + '">' + esc(p.project_name || p.project_id) + "</option>";
+        }).join("") || '<option value="">No assigned projects</option>';
+        if (prev && Array.from(sel.options).some(function (o) { return o.value === prev; })) {
+          sel.value = prev;
+        }
+      }
+
+      function renderBatches() {
+        const body = document.getElementById("batches-body");
+        const rows = state.batches || [];
+        if (!rows.length) {
+          body.innerHTML = '<tr><td colspan="9" class="muted">No dataset uploads yet.</td></tr>';
+          return;
+        }
+        const byDataset = {};
+        rows.forEach(function (b) {
+          const key = [b.project_id, b.date, b.dataset_name].join("|");
+          if (!byDataset[key]) byDataset[key] = [];
+          byDataset[key].push(b);
+        });
+        body.innerHTML = rows.map(function (b) {
+          let review = '<span class="muted">-</span>';
+          if (b.status === "rejected" && b.reject_reason) {
+            review = '<span class="badge st-rejected">Reason</span> <b>' + esc(b.reject_reason) + "</b>";
+          } else if (b.latest_review && b.latest_review.comment) {
+            review = P.badge(b.latest_review.decision) + " " + esc(b.latest_review.comment);
+          } else if (b.latest_review) {
+            review = P.badge(b.latest_review.decision);
+          }
+          const history = (byDataset[[b.project_id, b.date, b.dataset_name].join("|")] || [])
+            .slice().sort(function (a, c) { return a.version - c.version; })
+            .map(function (h) {
+              return "v" + h.version + " " + P.badge(h.status);
+            }).join(" → ");
+          return "<tr><td>" + b.id + "</td><td>" + esc(b.project_name || b.project_id) +
+            "</td><td>" + esc(b.date) + "</td><td><b>" + esc(b.dataset_name) +
+            '</b><div class="small muted">' + history + "</div></td><td>v" + b.version +
+            "</td><td>" + P.badge(b.status) + "</td><td>" + (b.frames_done || 0) + " / " +
+            (b.frames_total || 0) + "</td><td>" + ((b.parts || []).length) + " / " +
+            (b.parts_total || 0) + "</td><td>" + review + "</td></tr>";
+        }).join("");
+      }
+
+      async function refreshBatches(force) {
+        const rows = await P.api("/api/annotator/upload-batches");
+        const sig = JSON.stringify(rows);
+        if (!force && sig === lastBatchSig) return rows;
+        lastBatchSig = sig;
+        state.batches = rows;
+        renderBatches();
+        return rows;
+      }
+
+      async function refreshProgress(force) {
+        const rows = await P.api("/api/annotator/progress");
+        const sig = JSON.stringify(rows);
+        if (!force && sig === lastProgressSig) return rows;
+        lastProgressSig = sig;
+        state.progress = rows;
+        renderProgress();
+        return rows;
+      }
+
+      document.getElementById("data-items-body").addEventListener("click", async function (ev) {
+        const btn = ev.target.closest("button[data-data-download]");
+        if (!btn) return;
+        const id = btn.getAttribute("data-data-download");
+        btn.disabled = true;
+        try {
+          const data = await P.api("/api/annotator/data-items/" + id + "/download-url", { method: "POST" });
+          window.open(data.download_url, "_blank", "noopener");
+          P.toast("Opening " + data.name + " (link valid " + data.expires_in + "s)");
+          lastDataSig = "";
+          lastSummarySig = "";
+          await Promise.all([refreshDataItems(true), refreshSummary(true)]);
+        } catch (err) {
+          P.toast(err.message || "Download failed", true);
+          lastDataSig = "";
+          await refreshDataItems(true).catch(function () {});
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById("progress-form").addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        const projectId = document.getElementById("progress-project").value;
+        if (!projectId) { P.toast("No assigned project selected", true); return; }
+        const body = {
+          project_id: parseInt(projectId, 10),
+          date: document.getElementById("progress-date").value,
+          dataset_name: document.getElementById("progress-dataset").value.trim(),
+          frames_total: parseInt(document.getElementById("progress-total").value, 10) || 0,
+          frames_done: parseInt(document.getElementById("progress-done").value, 10) || 0,
+        };
+        if (!body.dataset_name) { P.toast("Dataset name is required", true); return; }
+        if (body.frames_done > body.frames_total) {
+          P.toast("Frames done cannot exceed frames total", true);
+          return;
+        }
+        const btn = ev.target.querySelector("button[type=submit]");
+        btn.disabled = true;
+        try {
+          const report = await P.api("/api/annotator/progress", { method: "POST", body: body });
+          P.toast("Progress saved (" + report.frames_done + "/" + report.frames_total + " frames, " + report.percent + "%)");
+          lastProgressSig = "";
+          lastSummarySig = "";
+          await Promise.all([refreshProgress(true), refreshSummary(true)]);
+        } catch (err) {
+          P.toast(err.message || "Could not save progress", true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById("batch-form").addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        const projectId = document.getElementById("batch-project").value;
+        const date = document.getElementById("batch-date").value;
+        const datasetName = document.getElementById("batch-dataset").value.trim();
+        if (!projectId) { P.toast("No assigned project selected", true); return; }
+        if (!datasetName) { P.toast("Dataset name is required", true); return; }
+        if (!date) { P.toast("Date is required", true); return; }
+        const folderFiles = document.getElementById("batch-folder").files;
+        const zipFile = document.getElementById("batch-zip").files[0];
+        if ((!folderFiles || !folderFiles.length) && !zipFile) {
+          P.toast("Choose an annotated folder or a canonical .zip", true);
+          return;
+        }
+        const btn = document.getElementById("batch-upload-btn");
+        const progress = document.getElementById("batch-progress");
+        btn.disabled = true;
+        try {
+          let zipBytes;
+          let framesTotal = parseInt(document.getElementById("batch-frames-total").value, 10) || 0;
+          let framesDone = parseInt(document.getElementById("batch-frames-done").value, 10) || 0;
+          if (folderFiles && folderFiles.length) {
+            progress.textContent = "Packaging " + folderFiles.length + " file(s) in the browser...";
+            const pkg = await P.packageDatasetFiles(folderFiles, datasetName, {
+              source: "dashboard",
+              annotator_email: user.email,
+            });
+            zipBytes = pkg.zip;
+            framesTotal = pkg.image_count;
+            framesDone = pkg.annotation_count;
+          } else {
+            progress.textContent = "Reading canonical zip...";
+            zipBytes = new Uint8Array(await zipFile.arrayBuffer());
+          }
+          if (framesDone > framesTotal) throw new Error("Frames done cannot exceed frames total");
+          progress.textContent = "Creating upload batch...";
+          const batch = await P.uploadPackagedDataset(zipBytes, {
+            project_id: parseInt(projectId, 10),
+            date: date,
+            dataset_name: datasetName,
+            frames_total: framesTotal,
+            frames_done: framesDone,
+          }, function (done, total, message) {
+            progress.textContent = message + (total ? " (" + done + "/" + total + ")" : "");
+          });
+          progress.textContent = "Batch #" + batch.id + " v" + batch.version + " is " + batch.status +
+            " (" + zipBytes.length + " bytes, " + ((batch.parts || []).length) + " part(s))";
+          P.toast("Dataset uploaded: batch #" + batch.id + " v" + batch.version + " (" + batch.status + ")");
+          document.getElementById("batch-dataset").value = "";
+          document.getElementById("batch-folder").value = "";
+          document.getElementById("batch-zip").value = "";
+          lastBatchSig = "";
+          lastSummarySig = "";
+          await Promise.all([refreshBatches(true), refreshSummary(true)]);
+        } catch (err) {
+          progress.textContent = "Upload failed: " + (err.message || err);
+          P.toast(err.message || "Dataset upload failed", true);
+          lastBatchSig = "";
+          await refreshBatches(true).catch(function () {});
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById("videos-body").addEventListener("click", async function (ev) {
+        const downloadBtn = ev.target.closest("button[data-download]");
+        const startBtn = ev.target.closest("button[data-start]");
+        try {
+          if (downloadBtn) {
+            const id = downloadBtn.getAttribute("data-download");
+            downloadBtn.disabled = true;
+            const data = await P.api("/api/annotator/assignments/" + id + "/download-url", { method: "POST" });
+            window.open(data.download_url, "_blank", "noopener");
+            P.toast("Opening " + data.filename + " (download link valid " + data.expires_in + "s)");
+            lastSig = "";
+            await refreshVideos(true);
+          } else if (startBtn) {
+            const id = startBtn.getAttribute("data-start");
+            startBtn.disabled = true;
+            await P.api("/api/annotator/assignments/" + id + "/in-progress", { method: "POST" });
+            P.toast("Marked in progress");
+            lastSig = "";
+            await refreshVideos(true);
+          }
+        } catch (err) {
+          P.toast(err.message || "Action failed", true);
+          if (downloadBtn) downloadBtn.disabled = false;
+          if (startBtn) startBtn.disabled = false;
+        }
+      });
+
+      document.getElementById("launch-labelme-btn").addEventListener("click", function () {
+        P.launchLabelme("annotate");
+      });
+      document.getElementById("progress-date").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("batch-date").value = new Date().toISOString().slice(0, 10);
+      try {
+        await Promise.all([refreshVideos(true), refreshSummary(true), refreshDataItems(true), refreshProgress(true), refreshBatches(true)]);
+      } catch (err) {
+        P.toast(err.message || "Failed to load assignments", true);
+      }
+      P.startPolling(async function () {
+        await refreshVideos(false);
+        await refreshSummary(false);
+        await refreshDataItems(false);
+        await refreshProgress(false);
+        await refreshBatches(false);
+      }, 3000);
+    })();
+  </script>
+</body>
+</html>

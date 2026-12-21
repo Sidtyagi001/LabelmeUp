@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin — Annotation Platform</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <span class="brand">Annotation Platform</span>
+    <span class="links">
+      <a data-role="admin" href="/admin">Admin</a>
+      <a data-role="lead" href="/lead">Lead</a>
+      <a data-role="annotator" href="/annotator">Annotator</a>
+      <a data-role="admin" href="/storage">Storage</a>
+      <a data-role="lead" href="/storage">Storage</a>
+    </span>
+    <span class="who" id="nav-user"></span>
+    <button class="secondary" id="logout-btn" type="button">Logout</button>
+  </header>
+  <main>
+    <h1>Admin panel</h1>
+
+    <section class="card" id="stats-section">
+      <h2>Project stats <span class="muted small">live, all projects</span></h2>
+      <table>
+        <thead><tr><th>ID</th><th>Project</th><th>Type</th><th>Total</th><th>Shared</th><th>Pending</th><th>Assigned</th><th>In progress</th><th>Submitted</th><th>Approved</th><th>Rejected</th></tr></thead>
+        <tbody id="stats-body"><tr><td colspan="11" class="muted">Loading...</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Users</h2>
+      <form id="create-user-form" class="row">
+        <label class="inline">Email <input id="user-email" type="email" required placeholder="lead@koi.com"></label>
+        <label class="inline">Password <input id="user-password" type="password" required minlength="6" placeholder="min 6 chars"></label>
+        <label class="inline">Role
+          <select id="user-role">
+            <option value="lead">lead</option>
+            <option value="annotator">annotator</option>
+            <option value="admin">admin</option>
+          </select>
+        </label>
+        <label class="inline">Owning lead (annotators; empty = shared)
+          <select id="user-lead"><option value="">None / shared</option></select>
+        </label>
+        <button type="submit">Create user</button>
+      </form>
+      <table>
+        <thead><tr><th>ID</th><th>Email</th><th>Role</th><th>Lead scope</th><th>Active</th><th>Created</th><th>Actions</th></tr></thead>
+        <tbody id="users-body"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Projects &amp; label lists</h2>
+      <form id="create-project-form" class="row">
+        <label class="inline">New project name <input id="project-name" required placeholder="e.g. Road Signs"></label>
+        <label class="inline">Type
+          <select id="project-type">
+            <option value="annotation">annotation (labels)</option>
+            <option value="classification">classification (flags)</option>
+          </select>
+        </label>
+        <label class="inline">Owning lead (empty = shared)
+          <select id="project-lead"><option value="">None / shared</option></select>
+        </label>
+        <button type="submit">Create project</button>
+      </form>
+      <div class="row" style="margin-top:14px">
+        <label class="inline">Project
+          <select id="project-select"></select>
+        </label>
+        <span class="muted small">Version: <b id="labels-version">-</b></span>
+        <span class="badge" id="project-type-badge"></span>
+      </div>
+      <div class="row" style="align-items:flex-start; margin-top:10px">
+        <div style="flex:1; min-width:280px">
+          <label class="inline"><span id="labels-title">Labels (one per line: <code>name,color</code>; color optional)</span>
+            <textarea id="labels-textarea" rows="6" placeholder="car,#e6194b&#10;pedestrian,#3cb44b&#10;sign"></textarea>
+          </label>
+          <div class="row" style="margin-top:8px">
+            <button id="save-labels-btn" type="button">Save label list</button>
+            <span id="labels-dirty" class="badge st-in_progress" style="display:none">unsaved edits</span>
+          </div>
+        </div>
+        <div style="flex:1; min-width:280px">
+          <label class="inline">Import video links (.txt, one link per line: <code>s3://source-videos/key.mp4</code> or <code>key.mp4</code>)
+            <input id="links-file" type="file" accept=".txt,text/plain">
+          </label>
+          <div class="row" style="margin-top:8px">
+            <button id="import-links-btn" type="button">Upload links</button>
+          </div>
+          <pre id="import-result" class="result" style="display:none"></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="intake-section">
+      <h2>Data intake <span class="muted small" id="intake-project-label"></span></h2>
+      <p class="muted small">All intake paths are SHA-256 deduped and appear in the unified list below.</p>
+      <div class="row" style="align-items:flex-start">
+        <label class="inline" style="flex:1">Paste links (one per line: <code>s3://source-videos/key</code> or plain object key; images, videos, .zip)
+          <textarea id="links-textarea" rows="4" placeholder="s3://source-videos/seed/seed_001.mp4&#10;s3://source-videos/seed/sample_image.png&#10;s3://source-videos/seed/sample_images.zip"></textarea>
+        </label>
+        <div>
+          <button id="add-links-btn" type="button">Add links</button>
+        </div>
+      </div>
+      <pre id="links-result" class="result" style="display:none"></pre>
+      <div class="row" style="margin-top:12px">
+        <label class="inline">Upload one file (image, video or zip)
+          <input id="upload-file" type="file" accept=".jpg,.jpeg,.png,.bmp,.webp,.mp4,.mov,.avi,.mkv,.webm,.m4v,.zip">
+        </label>
+        <button id="upload-file-btn" type="button">Upload file</button>
+        <span id="upload-progress" class="muted small"></span>
+      </div>
+      <pre id="upload-result" class="result" style="display:none"></pre>
+
+      <h3>Raw S3 paths</h3>
+      <form id="raw-source-form" class="row">
+        <label class="inline">Bucket <input id="raw-bucket" value="source-videos" required></label>
+        <label class="inline">Prefix <input id="raw-prefix" placeholder="seed/"></label>
+        <label class="inline"><input id="raw-auto" type="checkbox"> Auto-scan</label>
+        <button type="submit">Add raw path</button>
+      </form>
+      <table>
+        <thead><tr><th>ID</th><th>Bucket / prefix</th><th>Auto-scan</th><th>Last scan</th><th>Stats (found / new / dup / ignored)</th><th>Actions</th></tr></thead>
+        <tbody id="raw-sources-body"><tr><td colspan="6" class="muted">Select a project.</td></tr></tbody>
+      </table>
+
+      <h3>Unified data list</h3>
+      <div class="row">
+        <label class="inline">Project <select id="data-filter-project"><option value="">All projects</option></select></label>
+        <label class="inline">Kind <select id="data-filter-kind"><option value="">All</option><option value="video">video</option><option value="image">image</option><option value="zip">zip</option></select></label>
+        <label class="inline">Source <select id="data-filter-source"><option value="">All</option><option value="manual_link">manual_link</option><option value="upload">upload</option><option value="s3_scan">s3_scan</option></select></label>
+        <label class="inline">Status <select id="data-filter-status"><option value="">All</option><option value="unassigned">unassigned</option><option value="assigned">assigned</option><option value="downloaded">downloaded</option><option value="in_progress">in_progress</option><option value="submitted">submitted</option><option value="approved">approved</option><option value="rejected">rejected</option></select></label>
+        <label class="inline">Search <input id="data-filter-search" placeholder="name / key / sha256"></label>
+      </div>
+      <table>
+        <thead><tr><th>ID</th><th>Project</th><th>Name</th><th>Kind</th><th>Source</th><th>Size</th><th>Status</th><th>Storage key / sha256</th><th>Added</th></tr></thead>
+        <tbody id="data-items-body"><tr><td colspan="9" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Project videos <span class="muted small" id="videos-count"></span></h2>
+      <table>
+        <thead><tr><th>ID</th><th>S3 key</th><th>Status</th><th>Created</th></tr></thead>
+        <tbody id="videos-body"><tr><td colspan="4" class="muted">Select a project.</td></tr></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+  <script>
+    (async function () {
+      const P = window.Platform;
+      const esc = P.esc;
+      const user = await P.requireRole("admin");
+      if (!user) return;
+
+      const state = {
+        users: [],
+        projects: [],
+        selectedProjectId: null,
+        labelsDirty: false,
+        rawSources: [],
+      };
+
+      function renderUsers() {
+        const body = document.getElementById("users-body");
+        const byId = {};
+        state.users.forEach(function (u) { byId[u.id] = u; });
+        if (!state.users.length) {
+          body.innerHTML = '<tr><td colspan="7" class="muted">No users yet.</td></tr>';
+          return;
+        }
+        body.innerHTML = state.users
+          .map(function (u) {
+            const activeBadge = '<span class="badge ' + (u.active ? "st-active" : "st-inactive") + '">' + (u.active ? "active" : "inactive") + "</span>";
+            const leadText = u.lead_id ? esc((byId[u.lead_id] && byId[u.lead_id].email) || ("lead #" + u.lead_id)) : '<span class="muted">shared</span>';
+            return (
+              "<tr><td>" + u.id + "</td><td>" + esc(u.email) + "</td><td>" + esc(u.role) + "</td><td>" +
+              leadText + "</td><td>" + activeBadge + "</td><td>" + esc(P.fmtDate(u.created_at)) + "</td><td>" +
+              '<button class="secondary" data-user-action="toggle" data-id="' + u.id + '">' + (u.active ? "Deactivate" : "Activate") + "</button> " +
+              '<button class="secondary" data-user-action="password" data-id="' + u.id + '">Set password</button>' +
+              "</td></tr>"
+            );
+          })
+          .join("");
+      }
+
+      function populateLeadSelects() {
+        const leads = state.users.filter(function (u) { return u.role === "lead"; });
+        const opts = leads.map(function (l) {
+          return '<option value="' + l.id + '">' + esc(l.email) + "</option>";
+        }).join("");
+        ["user-lead", "project-lead"].forEach(function (id) {
+          const sel = document.getElementById(id);
+          const prev = sel.value;
+          sel.innerHTML = '<option value="">None / shared</option>' + opts;
+          if (prev && Array.from(sel.options).some(function (o) { return o.value === prev; })) sel.value = prev;
+        });
+      }
+
+      async function refreshStats() {
+        try {
+          const rows = await P.api("/api/admin/stats");
+          const body = document.getElementById("stats-body");
+          if (!rows.length) {
+            body.innerHTML = '<tr><td colspan="11" class="muted">No projects yet.</td></tr>';
+            return;
+          }
+          body.innerHTML = rows.map(function (r) {
+            return "<tr><td>" + r.project_id + "</td><td><b>" + esc(r.project_name) + "</b></td><td>" +
+              '<span class="badge">' + esc(r.project_type) + "</span></td><td>" + r.total + "</td><td>" +
+              r.shared + "</td><td>" + r.pending + "</td><td>" + r.assigned + "</td><td>" +
+              r.in_progress + "</td><td>" + r.submitted + "</td><td>" + r.approved + "</td><td>" +
+              r.rejected + "</td></tr>";
+          }).join("");
+        } catch (e) { /* polled; surfaced on next manual action */ }
+      }
+
+      async function refreshUsers() {
+        state.users = await P.api("/api/admin/users");
+        renderUsers();
+        populateLeadSelects();
+      }
+
+      function selectedProject() {
+        return state.projects.find(function (p) { return p.id === state.selectedProjectId; }) || null;
+      }
+
+      function renderProjectSelect() {
+        const select = document.getElementById("project-select");
+        const current = state.selectedProjectId;
+        select.innerHTML = state.projects
+          .map(function (p) {
+            return '<option value="' + p.id + '">' + esc(p.name) + "</option>";
+          })
+          .join("");
+        if (!state.projects.length) {
+          state.selectedProjectId = null;
+          select.innerHTML = '<option value="">No projects yet</option>';
+          return;
+        }
+        if (!state.projects.some(function (p) { return p.id === current; })) {
+          state.selectedProjectId = state.projects[0].id;
+          state.labelsDirty = false;
+        }
+        select.value = String(state.selectedProjectId);
+      }
+
+      function renderProjectFields() {
+        const project = selectedProject();
+        const versionEl = document.getElementById("labels-version");
+        const titleEl = document.getElementById("labels-title");
+        const typeBadge = document.getElementById("project-type-badge");
+        const textarea = document.getElementById("labels-textarea");
+        const intakeLabel = document.getElementById("intake-project-label");
+        intakeLabel.textContent = project ? "(project: " + project.name + ")" : "(create/select a project first)";
+        if (!project) {
+          versionEl.textContent = "-";
+          typeBadge.textContent = "";
+          titleEl.textContent = "Labels (one per line: name,color; color optional)";
+          textarea.placeholder = "car,#e6194b\npedestrian,#3cb44b\nsign";
+          if (!state.labelsDirty) textarea.value = "";
+          return;
+        }
+        versionEl.textContent = project.labels_version;
+        const isClass = project.type === "classification";
+        typeBadge.textContent = isClass ? "classification" : "annotation";
+        if (isClass) {
+          titleEl.innerHTML = "Flags (one per line, order = display order)";
+          textarea.placeholder = "night\nblurry\nrain";
+          if (!state.labelsDirty) {
+            textarea.value = (project.flags || []).map(function (f) { return f.name; }).join("\n");
+          }
+        } else {
+          titleEl.innerHTML = "Labels (one per line: <code>name,color</code>; color optional)";
+          textarea.placeholder = "car,#e6194b\npedestrian,#3cb44b\nsign";
+          if (!state.labelsDirty) {
+            textarea.value = (project.labels || [])
+              .map(function (l) { return l.name + "," + l.color; })
+              .join("\n");
+          }
+        }
+      }
+
+      async function refreshVideos() {
+        const body = document.getElementById("videos-body");
+        const count = document.getElementById("videos-count");
+        const project = selectedProject();
+        if (!project) {
+          body.innerHTML = '<tr><td colspan="4" class="muted">Create or select a project.</td></tr>';
+          count.textContent = "";
+          return;
+        }
+        const videos = await P.api("/api/admin/projects/" + project.id + "/videos");
+        count.textContent = "(" + videos.length + ")";
+        if (!videos.length) {
+          body.innerHTML = '<tr><td colspan="4" class="muted">No videos imported yet.</td></tr>';
+          return;
+        }
+        body.innerHTML = videos
+          .map(function (v) {
+            return (
+              "<tr><td>" + v.id + "</td><td><code>" + esc(v.s3_key) + "</code></td><td>" +
+              P.badge(v.status) + "</td><td>" + esc(P.fmtDate(v.created_at)) + "</td></tr>"
+            );
+          })
+          .join("");
+      }
+
+      function renderDataFilterProjects() {
+        const select = document.getElementById("data-filter-project");
+        const current = select.value;
+        select.innerHTML = '<option value="">All projects</option>' + state.projects
+          .map(function (p) {
+            return '<option value="' + p.id + '">' + esc(p.name) + "</option>";
+          })
+          .join("");
+        if (current && state.projects.some(function (p) { return String(p.id) === current; })) {
+          select.value = current;
+        }
+      }
+
+      async function refreshProjects() {
+        state.projects = await P.api("/api/admin/projects");
+        renderProjectSelect();
+        renderDataFilterProjects();
+        renderProjectFields();
+        await refreshVideos();
+      }
+
+      // -- users -----------------------------------------------------------
+      document.getElementById("create-user-form").addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        try {
+          const body = {
+            email: document.getElementById("user-email").value.trim(),
+            password: document.getElementById("user-password").value,
+            role: document.getElementById("user-role").value,
+            active: true,
+          };
+          const leadChoice = document.getElementById("user-lead").value;
+          if (body.role === "annotator" && leadChoice) body.lead_id = parseInt(leadChoice, 10);
+          const created = await P.api("/api/admin/users", { method: "POST", body: body });
+          document.getElementById("user-email").value = "";
+          document.getElementById("user-password").value = "";
+          P.toast("Created " + created.email + " (" + created.role + ")");
+          await refreshUsers();
+        } catch (err) {
+          P.toast(err.message || "Could not create user", true);
+        }
+      });
+
+      document.getElementById("users-body").addEventListener("click", async function (ev) {
+        const btn = ev.target.closest("button[data-user-action]");
+        if (!btn) return;
+        const id = parseInt(btn.getAttribute("data-id"), 10);
+        const target = state.users.find(function (u) { return u.id === id; });
+        if (!target) return;
+        try {
+          if (btn.getAttribute("data-user-action") === "toggle") {
+            await P.api("/api/admin/users/" + id, {
+              method: "PATCH",
+              body: { active: !target.active },
+            });
+            P.toast((target.active ? "Deactivated " : "Activated ") + target.email);
+          } else {
+            const password = window.prompt("New password for " + target.email + " (6-72 chars):");
+            if (!password) return;
+            await P.api("/api/admin/users/" + id, {
+              method: "PATCH",
+              body: { password: password },
+            });
+            P.toast("Password updated for " + target.email);
+          }
+          await refreshUsers();
+        } catch (err) {
+          P.toast(err.message || "Update failed", true);
+        }
+      });
+
+      // -- projects / labels ----------------------------------------------
+      document.getElementById("create-project-form").addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        const input = document.getElementById("project-name");
+        try {
+          const body = {
+            name: input.value.trim(),
+            type: document.getElementById("project-type").value,
+          };
+          const leadChoice = document.getElementById("project-lead").value;
+          if (leadChoice) body.lead_id = parseInt(leadChoice, 10);
+          const project = await P.api("/api/admin/projects", {
+            method: "POST",
+            body: body,
+          });
+          input.value = "";
+          state.selectedProjectId = project.id;
+          state.labelsDirty = false;
+          P.toast("Project created: " + project.name);
+          await refreshProjects();
+        } catch (err) {
+          P.toast(err.message || "Could not create project", true);
+        }
+      });
+
+      document.getElementById("project-select").addEventListener("change", async function (ev) {
+        state.selectedProjectId = parseInt(ev.target.value, 10) || null;
+        state.labelsDirty = false;
+        document.getElementById("labels-dirty").style.display = "none";
+        document.getElementById("import-result").style.display = "none";
+        renderProjectFields();
+        try {
+          await Promise.all([refreshVideos(), refreshRawSources()]);
+        } catch (err) {
+          P.toast(err.message || "Could not load project data", true);
+        }
+      });
+
+      document.getElementById("labels-textarea").addEventListener("input", function () {
+        state.labelsDirty = true;
+        document.getElementById("labels-dirty").style.display = "inline-block";
+      });
+
+      document.getElementById("save-labels-btn").addEventListener("click", async function () {
+        const project = selectedProject();
+        if (!project) {
+          P.toast("Select or create a project first", true);
+          return;
+        }
+        try {
+          const lines = document.getElementById("labels-textarea").value.split(/\r?\n/);
+          let updated;
+          if (project.type === "classification") {
+            const flags = lines
+              .map(function (raw) { return raw.trim(); })
+              .filter(function (name) { return !!name; })
+              .map(function (name) { return { name: name }; });
+            updated = await P.api("/api/admin/projects/" + project.id + "/flags", {
+              method: "PUT",
+              body: { flags: flags },
+            });
+          } else {
+            const labels = [];
+            for (const raw of lines) {
+              const line = raw.trim();
+              if (!line) continue;
+              const parts = line.split(",");
+              const name = (parts[0] || "").trim();
+              const color = (parts.slice(1).join(",") || "").trim();
+              if (!name) continue;
+              labels.push({ name: name, color: color || "#e6194b" });
+            }
+            updated = await P.api("/api/admin/projects/" + project.id + "/labels", {
+              method: "PUT",
+              body: { labels: labels },
+            });
+          }
+          state.labelsDirty = false;
+          document.getElementById("labels-dirty").style.display = "none";
+          P.toast((project.type === "classification" ? "Flag list" : "Label list") + " saved (version " + updated.labels_version + ")");
+          await refreshProjects();
+        } catch (err) {
+          P.toast(err.message || "Could not save project list", true);
+        }
+      });
+
+      document.getElementById("import-links-btn").addEventListener("click", async function () {
+        const project = selectedProject();
+        const input = document.getElementById("links-file");
+        const resultEl = document.getElementById("import-result");
+        if (!project) {
+          P.toast("Select or create a project first", true);
+          return;
+        }
+        if (!input.files || !input.files.length) {
+          P.toast("Choose a .txt links file first", true);
+          return;
+        }
+        const form = new FormData();
+        form.append("file", input.files[0]);
+        try {
+          const result = await P.api(
+            "/api/admin/projects/" + project.id + "/import-links",
+            { method: "POST", body: form }
+          );
+          let text = "Import complete for project " + project.name + "\n" +
+            "Added: " + result.added + "   Skipped (duplicates): " + result.skipped +
+            "   Invalid: " + result.invalid;
+          if (result.invalid_lines && result.invalid_lines.length) {
+            text += "\n\nInvalid lines:\n" + result.invalid_lines.join("\n");
+          }
+          resultEl.textContent = text;
+          resultEl.style.display = "block";
+          input.value = "";
+          P.toast("Links import: " + result.added + " added, " + result.skipped + " skipped, " + result.invalid + " invalid");
+          await refreshProjects();
+        } catch (err) {
+          resultEl.textContent = "Import failed: " + (err.message || err);
+          resultEl.style.display = "block";
+          P.toast(err.message || "Import failed", true);
+        }
+      });
+
+      // -- I2-1 data intake ------------------------------------------------
+      document.getElementById("add-links-btn").addEventListener("click", async function () {
+        const project = selectedProject();
+        const resultEl = document.getElementById("links-result");
+        if (!project) {
+          P.toast("Select or create a project first", true);
+          return;
+        }
+        const text = document.getElementById("links-textarea").value;
+        if (!text.trim()) {
+          P.toast("Paste at least one link", true);
+          return;
+        }
+        try {
+          const result = await P.api("/api/admin/projects/" + project.id + "/data-items/links", {
+            method: "POST",
+            body: { links: text },
+          });
+          let out = "Links -> project " + project.name + "\n" +
+            "Added: " + result.added + "   Skipped/deduped: " + result.skipped +
+            "   Invalid: " + result.invalid;
+          if (result.invalid_lines && result.invalid_lines.length) {
+            out += "\n\nInvalid lines:\n" + result.invalid_lines.join("\n");
+          }
+          resultEl.textContent = out;
+          resultEl.style.display = "block";
+          P.toast("Links: " + result.added + " added, " + result.skipped + " skipped, " + result.invalid + " invalid");
+          await refreshUnifiedData();
+        } catch (err) {
+          resultEl.textContent = "Add links failed: " + (err.message || err);
+          resultEl.style.display = "block";
+          P.toast(err.message || "Add links failed", true);
+        }
+      });
+
+      document.getElementById("upload-file-btn").addEventListener("click", async function () {
+        const project = selectedProject();
+        const input = document.getElementById("upload-file");
+        const resultEl = document.getElementById("upload-result");
+        const progressEl = document.getElementById("upload-progress");
+        if (!project) {
+          P.toast("Select or create a project first", true);
+          return;
+        }
+        if (!input.files || !input.files.length) {
+          P.toast("Choose an image, video or zip file first", true);
+          return;
+        }
+        const file = input.files[0];
+        try {
+          progressEl.textContent = "Requesting presigned URL…";
+          const grant = await P.api("/api/admin/projects/" + project.id + "/data-items/upload-url", {
+            method: "POST",
+            body: { filename: file.name, content_type: file.type || undefined },
+          });
+          progressEl.textContent = "Uploading to raw bucket via presigned URL…";
+          const putResp = await fetch(grant.upload_url, {
+            method: "PUT",
+            headers: { "Content-Type": file.type || "application/octet-stream" },
+            body: file,
+          });
+          if (!putResp.ok) throw new Error("Presigned upload failed HTTP " + putResp.status);
+          progressEl.textContent = "Validating + hashing server-side…";
+          const reg = await P.api("/api/admin/projects/" + project.id + "/data-items/register-upload", {
+            method: "POST",
+            body: { storage_key: grant.storage_key, filename: file.name },
+          });
+          let out = "Upload -> project " + project.name + "\n" +
+            "Added: " + reg.added + "   Skipped/deduped: " + reg.skipped +
+            (reg.reason ? "   Reason: " + reg.reason : "") + "\n" +
+            "Item: " + reg.item.name + " [" + reg.item.kind + "] sha256=" + reg.item.sha256;
+          if (reg.zip_contents && reg.zip_contents.length) {
+            out += "\n\nZip contents (" + reg.zip_contents.length + " entries):\n" +
+              reg.zip_contents.map(function (e) {
+                return "  " + e.name + " (" + (e.kind || "other") + ", " + e.size + " bytes)";
+              }).join("\n");
+          }
+          resultEl.textContent = out;
+          resultEl.style.display = "block";
+          progressEl.textContent = "";
+          input.value = "";
+          P.toast("Upload: " + reg.added + " added, " + reg.skipped + " skipped");
+          await refreshUnifiedData();
+        } catch (err) {
+          progressEl.textContent = "";
+          resultEl.textContent = "Upload failed: " + (err.message || err);
+          resultEl.style.display = "block";
+          P.toast(err.message || "Upload failed", true);
+        }
+      });
+
+      function renderRawSources() {
+        const body = document.getElementById("raw-sources-body");
+        if (!state.rawSources.length) {
+          body.innerHTML = '<tr><td colspan="6" class="muted">No raw paths yet for this project.</td></tr>';
+          return;
+        }
+        body.innerHTML = state.rawSources.map(function (s) {
+          const stats = s.last_scan_stats || {};
+          const statsText = s.last_scan_at
+            ? (stats.found || 0) + " / " + (stats.new || 0) + " / " +
+              (stats.duplicate_skipped || 0) + " / " + (stats.ignored || 0) +
+              ((stats.errors && stats.errors.length) ? " (errors: " + stats.errors.length + ")" : "")
+            : "-";
+          return "<tr><td>" + s.id + "</td><td><code>" + esc(s.bucket + "/" + (s.prefix || "")) +
+            "</code></td><td>" + (s.auto_scan ? "on" : "off") + "</td><td>" +
+            esc(P.fmtDate(s.last_scan_at) || "-") + "</td><td>" + esc(statsText) + "</td><td>" +
+            '<button type="button" data-raw-action="scan" data-id="' + s.id + '">Scan now</button> ' +
+            '<button type="button" class="secondary" data-raw-action="toggle" data-id="' + s.id + '">' +
+            (s.auto_scan ? "Auto off" : "Auto on") + "</button> " +
+            '<button type="button" class="secondary" data-raw-action="delete" data-id="' + s.id + '">Delete</button>' +
+            "</td></tr>";
+        }).join("");
+      }
+
+      async function refreshRawSources() {
+        const project = selectedProject();
+        if (!project) {
+          state.rawSources = [];
+          renderRawSources();
+          return;
+        }
+        state.rawSources = await P.api("/api/admin/raw-sources?project_id=" + project.id);
+        renderRawSources();
+      }
+
+      document.getElementById("raw-source-form").addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        const project = selectedProject();
+        if (!project) {
+          P.toast("Select or create a project first", true);
+          return;
+        }
+        try {
+          await P.api("/api/admin/projects/" + project.id + "/raw-sources", {
+            method: "POST",
+            body: {
+              bucket: document.getElementById("raw-bucket").value.trim(),
+              prefix: document.getElementById("raw-prefix").value.trim(),
+              auto_scan: document.getElementById("raw-auto").checked,
+            },
+          });
+          document.getElementById("raw-prefix").value = "";
+          P.toast("Raw S3 path added");
+          await refreshRawSources();
+        } catch (err) {
+          P.toast(err.message || "Could not add raw path", true);
+        }
+      });
+
+      document.getElementById("raw-sources-body").addEventListener("click", async function (ev) {
+        const btn = ev.target.closest("button[data-raw-action]");
+        if (!btn) return;
+        const id = parseInt(btn.getAttribute("data-id"), 10);
+        const action = btn.getAttribute("data-raw-action");
+        const source = state.rawSources.find(function (s) { return s.id === id; });
+        if (!source) return;
+        try {
+          if (action === "scan") {
+            const res = await P.api("/api/admin/raw-sources/" + id + "/scan", { method: "POST" });
+            const st = res.last_scan_stats || {};
+            P.toast("Scan: found " + (st.found || 0) + ", new " + (st.new || 0) +
+              ", duplicates " + (st.duplicate_skipped || 0));
+            await Promise.all([refreshRawSources(), refreshUnifiedData()]);
+          } else if (action === "toggle") {
+            await P.api("/api/admin/raw-sources/" + id, {
+              method: "PATCH",
+              body: { auto_scan: !source.auto_scan },
+            });
+            await refreshRawSources();
+          } else if (action === "delete") {
+            await P.api("/api/admin/raw-sources/" + id, { method: "DELETE" });
+            P.toast("Raw path deleted");
+            await refreshRawSources();
+          }
+        } catch (err) {
+          P.toast(err.message || "Raw source action failed", true);
+        }
+      });
+
+      async function refreshUnifiedData() {
+        const body = document.getElementById("data-items-body");
+        const params = new URLSearchParams();
+        const pid = document.getElementById("data-filter-project").value;
+        const kind = document.getElementById("data-filter-kind").value;
+        const source = document.getElementById("data-filter-source").value;
+        const status = document.getElementById("data-filter-status").value;
+        const search = document.getElementById("data-filter-search").value.trim();
+        if (pid) params.set("project_id", pid);
+        if (kind) params.set("kind", kind);
+        if (source) params.set("source", source);
+        if (status) params.set("status", status);
+        if (search) params.set("search", search);
+        try {
+          const items = await P.api("/api/admin/data-items" + (params.toString() ? "?" + params.toString() : ""));
+          if (!items.length) {
+            body.innerHTML = '<tr><td colspan="9" class="muted">No data items match the filters.</td></tr>';
+            return;
+          }
+          body.innerHTML = items.map(function (it) {
+            const zipNote = it.zip_contents
+              ? '<div class="muted small">zip: ' + it.zip_contents.length + " entries</div>"
+              : "";
+            const keyShort = it.storage_key.length > 60 ? "…" + it.storage_key.slice(-57) : it.storage_key;
+            return "<tr><td>" + it.id + "</td><td>" + esc(it.project_name || it.project_id) + "</td><td>" +
+              esc(it.name) + zipNote + "</td><td>" + P.badge(it.kind) + "</td><td>" +
+              '<span class="badge st-' + esc(it.source) + '">' + esc(it.source) + "</span></td><td>" +
+              it.size + "</td><td>" + P.badge(it.status) + "</td><td><code title=\"" + esc(it.storage_key) +
+              "\">" + esc(keyShort) + "</code><div class=\"muted small\">" + esc((it.sha256 || "").slice(0, 16)) +
+              "…</div></td><td>" + esc(P.fmtDate(it.created_at)) + "</td></tr>";
+          }).join("");
+        } catch (err) {
+          body.innerHTML = '<tr><td colspan="9" class="muted">Failed to load data: ' + esc(err.message) + "</td></tr>";
+        }
+      }
+
+      ["data-filter-project", "data-filter-kind", "data-filter-source", "data-filter-status"].forEach(function (id) {
+        document.getElementById(id).addEventListener("change", function () { refreshUnifiedData(); });
+      });
+      let searchTimer = null;
+      document.getElementById("data-filter-search").addEventListener("input", function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () { refreshUnifiedData(); }, 250);
+      });
+
+      // -- initial + live polling ----------------------------------------
+      try {
+        await Promise.all([refreshUsers(), refreshProjects(), refreshStats()]);
+        await Promise.all([refreshRawSources(), refreshUnifiedData()]);
+      } catch (err) {
+        P.toast(err.message || "Failed to load admin data", true);
+      }
+      P.startPolling(async function () {
+        await refreshUsers();
+        await refreshProjects();
+        await refreshStats();
+        await refreshRawSources();
+        await refreshUnifiedData();
+      }, 3000);
+    })();
+  </script>
+</body>
+</html>

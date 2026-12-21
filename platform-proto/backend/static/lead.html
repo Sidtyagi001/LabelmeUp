@@ -1,0 +1,1329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lead — Annotation Platform</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <span class="brand">Annotation Platform</span>
+    <span class="links">
+      <a data-role="admin" href="/admin">Admin</a>
+      <a data-role="lead" href="/lead">Lead</a>
+      <a data-role="annotator" href="/annotator">Annotator</a>
+      <a data-role="admin" href="/storage">Storage</a>
+      <a data-role="lead" href="/storage">Storage</a>
+    </span>
+    <span class="who" id="nav-user"></span>
+    <button class="secondary" id="logout-btn" type="button">Logout</button>
+  </header>
+  <main>
+    <h1>Lead dashboard</h1>
+    <p><button type="button" id="launch-labelme-btn">Open in labelme</button>
+      <span class="muted small">Uses a one-time launch token via the <code>labelme-platform://</code> protocol handler.</span></p>
+
+    <section class="card">
+      <h2>Project stats <span class="muted small">live, your projects + shared</span></h2>
+      <table>
+        <thead><tr><th>ID</th><th>Project</th><th>Type</th><th>Total</th><th>Shared</th><th>Pending</th><th>Assigned</th><th>In progress</th><th>Submitted</th><th>Approved</th><th>Rejected</th></tr></thead>
+        <tbody id="lead-stats-body"><tr><td colspan="11" class="muted">Loading...</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Data intake assignment</h2>
+      <p class="muted small" style="margin-top:0">
+        Images, videos and zips from the Admin intake list. Assign unassigned
+        items to one of your annotators; the assignment is atomic.
+      </p>
+      <div class="row">
+        <label class="inline">Project
+          <select id="data-filter-project"><option value="">All my projects</option></select>
+        </label>
+        <label class="inline">Kind
+          <select id="data-filter-kind">
+            <option value="">All</option>
+            <option value="video">video</option>
+            <option value="image">image</option>
+            <option value="zip">zip</option>
+          </select>
+        </label>
+        <label class="inline">Status
+          <select id="data-filter-status">
+            <option value="">All</option>
+            <option value="unassigned">unassigned</option>
+            <option value="assigned">assigned</option>
+            <option value="in_progress">in_progress</option>
+            <option value="submitted">submitted</option>
+            <option value="approved">approved</option>
+            <option value="rejected">rejected</option>
+          </select>
+        </label>
+      </div>
+      <table>
+        <thead><tr><th>ID</th><th>Project</th><th>Kind</th><th>Name / storage key</th><th>Status</th><th>Assigned to</th><th>Assign</th></tr></thead>
+        <tbody id="data-items-body"><tr><td colspan="7" class="muted">Loading...</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Upload check</h2>
+      <p class="muted small" style="margin-top:0">
+        Check one date across your annotators with an S3 list-only prefix
+        template. Allowed placeholders: <code>{annotator}</code> and
+        <code>{date}</code>. Example: <code>{annotator}_{date}/</code>.
+      </p>
+
+      <h3>Check templates</h3>
+      <form id="template-form" class="row">
+        <input type="hidden" id="template-id">
+        <label class="inline">Name <input id="template-name" placeholder="Daily uploads"></label>
+        <label class="inline">Prefix template <input id="template-prefix" required placeholder="{annotator}_{date}/" style="min-width:260px"></label>
+        <label class="inline">Storage config <select id="template-config"></select></label>
+        <button type="submit" id="template-save">Save template</button>
+        <button type="button" class="secondary" id="template-cancel" style="display:none">Cancel edit</button>
+      </form>
+      <table>
+        <thead><tr><th>ID</th><th>Name</th><th>Prefix template</th><th>Storage config</th><th>Actions</th></tr></thead>
+        <tbody id="templates-body"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+      </table>
+
+      <h3>Run check</h3>
+      <div class="row">
+        <label class="inline">Date <input type="date" id="check-date" required></label>
+        <label class="inline">Template <select id="check-template"></select></label>
+      </div>
+      <div class="row">
+        <label class="inline">Annotators (multi-select)
+          <select id="check-annotators" multiple size="4" style="min-width:240px"></select>
+        </label>
+        <label class="inline">Projects (empty = all visible)
+          <select id="check-projects" multiple size="4" style="min-width:220px"></select>
+        </label>
+        <button type="button" id="run-upload-check">Run upload check</button>
+      </div>
+      <div id="check-summary" class="muted small"></div>
+      <table>
+        <thead><tr><th>Annotator</th><th>Prefix</th><th>Project</th><th>Uploaded</th><th>Objects (name, size, last modified)</th></tr></thead>
+        <tbody id="check-body"><tr><td colspan="5" class="muted">No check run yet.</td></tr></tbody>
+      </table>
+      <pre id="check-unmatched" class="result" style="display:none"></pre>
+    </section>
+
+    <section class="card">
+      <h2>Annotators</h2>
+      <table>
+        <thead><tr><th>ID</th><th>Email</th><th>Active</th></tr></thead>
+        <tbody id="annotators-body"><tr><td colspan="3" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Assign videos</h2>
+      <div class="row">
+        <label class="inline">Project
+          <select id="project-select"></select>
+        </label>
+        <span class="muted small">Status updates live every 3 seconds.</span>
+      </div>
+      <table>
+        <thead><tr><th>ID</th><th>S3 key</th><th>Status</th><th>Assigned to</th><th>Assign</th></tr></thead>
+        <tbody id="videos-body"><tr><td colspan="5" class="muted">Select a project.</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="review-section">
+      <h2>Submissions &amp; review</h2>
+      <p class="muted small" style="margin-top:0">
+        Filter by annotator and date range. Select submissions to download a zip
+        for offline review, then approve or reject the WHOLE submission. A
+        rejection reason is required.
+      </p>
+      <div class="row">
+        <label class="inline">Annotator
+          <select id="review-annotator"><option value="">All annotators</option></select>
+        </label>
+        <label class="inline">Submitted from
+          <input type="date" id="review-from">
+        </label>
+        <label class="inline">Submitted to
+          <input type="date" id="review-to">
+        </label>
+        <label class="inline">Status
+          <select id="review-status">
+            <option value="submitted" selected>Waiting for review</option>
+            <option value="rejected">Rejected</option>
+            <option value="approved">Approved</option>
+            <option value="">All statuses</option>
+          </select>
+        </label>
+        <button type="button" class="secondary" id="download-selected" disabled>Download selected (0)</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th><input type="checkbox" id="select-all" aria-label="Select all submissions"></th>
+            <th>ID</th><th>Annotator</th><th>Project / Video</th><th>Ver</th>
+            <th>Submitted</th><th>Status</th><th>Review / Reason</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="review-body"><tr><td colspan="9" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="batch-section">
+      <h2>Dataset package review</h2>
+      <p class="muted small" style="margin-top:0">
+        Partial/finalized dataset packages from annotators. The server verifies
+        part hashes, merges them into a canonical zip, and stores it. Download a
+        single merged package or select several for a side-by-side offline review
+        zip. Rejections require a reason; annotators can then upload a new version.
+      </p>
+      <div class="row">
+        <label class="inline">Annotator
+          <select id="batch-filter-annotator"><option value="">All annotators</option></select>
+        </label>
+        <label class="inline">Date from <input type="date" id="batch-filter-from"></label>
+        <label class="inline">Date to <input type="date" id="batch-filter-to"></label>
+        <label class="inline">Status
+          <select id="batch-filter-status">
+            <option value="submitted" selected>Waiting for review</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="partial">Partial (uploading)</option>
+            <option value="complete">Complete (not submitted)</option>
+            <option value="">All statuses</option>
+          </select>
+        </label>
+        <button type="button" class="secondary" id="download-selected-batches" disabled>Download merged selected (0)</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th><input type="checkbox" id="select-all-batches" aria-label="Select all upload batches"></th>
+            <th>ID</th><th>Annotator</th><th>Project</th><th>Date</th><th>Dataset</th>
+            <th>Ver</th><th>Status</th><th>Frames</th><th>Parts</th><th>Review</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="batches-body"><tr><td colspan="12" class="muted">Loading...</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="qa-section">
+      <h2>Push approved data to QA</h2>
+      <p class="muted small" style="margin-top:0">
+        Copies approved legacy submissions and approved dataset upload batches for
+        one annotator and optional date range into the <code>qa-reviewed</code>
+        bucket under
+        <code>annotator_&lt;id&gt;/date_&lt;YYYY-MM-DD&gt;/project_&lt;id&gt;/...</code>.
+        Each push is a tracked job with attempts, per-item status, and Retry on failure.
+      </p>
+      <div class="row">
+        <label class="inline">Annotator
+          <select id="qa-annotator"></select>
+        </label>
+        <label class="inline">Submitted from
+          <input type="date" id="qa-from">
+        </label>
+        <label class="inline">Submitted to
+          <input type="date" id="qa-to">
+        </label>
+        <button type="button" id="qa-push">Push Approved to QA</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Job</th><th>Annotator</th><th>Date range</th><th>Status</th>
+            <th>Attempts</th><th>Items</th><th>Created</th><th>Updated</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="qa-jobs-body"><tr><td colspan="9" class="muted">Loading…</td></tr></tbody>
+      </table>
+      <pre class="result" id="qa-detail" style="display:none"></pre>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+  <script>
+    (async function () {
+      const P = window.Platform;
+      const esc = P.esc;
+      const user = await P.requireRole("lead");
+      if (!user) return;
+
+      const state = {
+        projects: [],
+        annotators: [],
+        selectedProjectId: null,
+        assignChoice: {},
+        submissions: [],
+        selectedSubmissions: new Set(),
+        batches: [],
+        selectedBatches: new Set(),
+        qaJobs: [],
+        qaDetailId: null,
+        dataItems: [],
+        dataAssignChoice: {},
+        statsRows: [],
+        checkTemplates: [],
+        storageConfigs: [],
+        checkResult: null,
+      };
+      let lastAnnotatorSig = "";
+      let lastAnnotatorOptionsSig = "";
+      let lastVideoSig = "";
+      let lastSubmissionSig = "";
+      let lastBatchSig = "";
+      let lastJobSig = "";
+      let lastDataSig = "";
+      let lastStatsSig = "";
+
+      // ---- annotators / projects / assignments --------------------------
+      function populateAnnotatorSelects() {
+        const sig = JSON.stringify(state.annotators);
+        if (sig === lastAnnotatorOptionsSig) return;
+        lastAnnotatorOptionsSig = sig;
+        const reviewSel = document.getElementById("review-annotator");
+        const batchFilterSel = document.getElementById("batch-filter-annotator");
+        const qaSel = document.getElementById("qa-annotator");
+        const prevReview = reviewSel.value;
+        const prevBatchFilter = batchFilterSel.value;
+        const prevQa = qaSel.value;
+        let reviewHtml = '<option value="">All annotators</option>';
+        let batchFilterHtml = '<option value="">All annotators</option>';
+        let qaHtml = "";
+        state.annotators.forEach(function (a) {
+          const label = a.email + (a.active ? "" : " (inactive)");
+          reviewHtml += '<option value="' + a.id + '">' + esc(label) + "</option>";
+          batchFilterHtml += '<option value="' + a.id + '">' + esc(label) + "</option>";
+          qaHtml += '<option value="' + a.id + '">' + esc(label) + "</option>";
+        });
+        if (!qaHtml) qaHtml = '<option value="">No annotators</option>';
+        reviewSel.innerHTML = reviewHtml;
+        batchFilterSel.innerHTML = batchFilterHtml;
+        qaSel.innerHTML = qaHtml;
+        if (prevReview && Array.from(reviewSel.options).some(function (o) { return o.value === prevReview; })) {
+          reviewSel.value = prevReview;
+        }
+        if (prevBatchFilter && Array.from(batchFilterSel.options).some(function (o) { return o.value === prevBatchFilter; })) {
+          batchFilterSel.value = prevBatchFilter;
+        }
+        if (prevQa && Array.from(qaSel.options).some(function (o) { return o.value === prevQa; })) {
+          qaSel.value = prevQa;
+        } else if (state.annotators.length) {
+          qaSel.value = String(state.annotators[0].id);
+        }
+        document.getElementById("qa-push").disabled = !state.annotators.length;
+      }
+
+      async function refreshAnnotators() {
+        state.annotators = await P.api("/api/lead/annotators");
+        populateAnnotatorSelects();
+        const sig = JSON.stringify(state.annotators);
+        if (sig === lastAnnotatorSig) return;
+        lastAnnotatorSig = sig;
+        const body = document.getElementById("annotators-body");
+        if (!state.annotators.length) {
+          body.innerHTML = '<tr><td colspan="3" class="muted">No annotators yet. Ask an admin to create annotator users.</td></tr>';
+          return;
+        }
+        body.innerHTML = state.annotators.map(function (a) {
+          return "<tr><td>" + a.id + "</td><td>" + esc(a.email) + "</td><td>" +
+            '<span class="badge ' + (a.active ? "st-active" : "st-inactive") + '">' +
+            (a.active ? "active" : "inactive") + "</span></td></tr>";
+        }).join("");
+      }
+
+      async function refreshLeadStats() {
+        const rows = await P.api("/api/lead/stats");
+        const sig = JSON.stringify(rows);
+        if (sig === lastStatsSig) return;
+        lastStatsSig = sig;
+        state.statsRows = rows;
+        const body = document.getElementById("lead-stats-body");
+        if (!rows.length) {
+          body.innerHTML = '<tr><td colspan="11" class="muted">No projects assigned to you yet.</td></tr>';
+          return;
+        }
+        body.innerHTML = rows.map(function (r) {
+          return "<tr><td>" + r.project_id + "</td><td><b>" + esc(r.project_name) + "</b></td><td>" +
+            '<span class="badge">' + esc(r.project_type) + "</span></td><td>" + r.total + "</td><td>" +
+            r.shared + "</td><td>" + r.pending + "</td><td>" + r.assigned + "</td><td>" +
+            r.in_progress + "</td><td>" + r.submitted + "</td><td>" + r.approved + "</td><td>" +
+            r.rejected + "</td></tr>";
+        }).join("");
+      }
+
+      function dataQuery() {
+        const params = new URLSearchParams();
+        const projectId = document.getElementById("data-filter-project").value;
+        const kind = document.getElementById("data-filter-kind").value;
+        const status = document.getElementById("data-filter-status").value;
+        if (projectId) params.set("project_id", projectId);
+        if (kind) params.set("kind", kind);
+        if (status) params.set("status", status);
+        const query = params.toString();
+        return query ? "?" + query : "";
+      }
+
+      function renderDataItems() {
+        const body = document.getElementById("data-items-body");
+        const items = state.dataItems;
+        if (!items.length) {
+          body.innerHTML = '<tr><td colspan="7" class="muted">No data items match these filters.</td></tr>';
+          return;
+        }
+        const annotators = activeAnnotators();
+        body.innerHTML = items.map(function (item) {
+          let assignCell = '<span class="muted small">-</span>';
+          if (item.status === "unassigned") {
+            if (!annotators.length) {
+              assignCell = '<span class="muted small">No active annotators</span>';
+            } else {
+              const chosen = state.dataAssignChoice[item.id] || String(annotators[0].id);
+              assignCell = '<select data-data-assign-select="' + item.id + '">' +
+                annotators.map(function (a) {
+                  return '<option value="' + a.id + '"' + (String(a.id) === chosen ? " selected" : "") + ">" + esc(a.email) + "</option>";
+                }).join("") + "</select> " +
+                '<button type="button" data-data-assign-btn="' + item.id + '">Assign</button>';
+            }
+          }
+          const assigned = item.annotator_email
+            ? esc(item.annotator_email)
+            : '<span class="muted">-</span>';
+          return "<tr><td>" + item.id + "</td><td>" + esc(item.project_name || item.project_id) +
+            "</td><td>" + P.badge(item.kind) + "</td><td><b>" + esc(item.name) + "</b>" +
+            '<div class="small"><code>' + esc(item.storage_key) + "</code></div></td><td>" +
+            P.badge(item.status) + "</td><td>" + assigned + "</td><td>" + assignCell + "</td></tr>";
+        }).join("");
+      }
+
+      async function refreshDataItems(force) {
+        const rows = await P.api("/api/lead/data-items" + dataQuery());
+        const sig = JSON.stringify(rows);
+        if (!force && sig === lastDataSig) return rows;
+        lastDataSig = sig;
+        state.dataItems = rows;
+        renderDataItems();
+        return rows;
+      }
+
+      function fillCheckMetaSelects() {
+        const configSel = document.getElementById("template-config");
+        const prevConfig = configSel.value;
+        configSel.innerHTML = state.storageConfigs.map(function (c) {
+          return '<option value="' + c.id + '">' + esc(c.name) + " [" + esc(c.scope) + "]</option>";
+        }).join("") || '<option value="">No storage configs</option>';
+        if (prevConfig && Array.from(configSel.options).some(function (o) { return o.value === prevConfig; })) {
+          configSel.value = prevConfig;
+        }
+
+        const templateSel = document.getElementById("check-template");
+        const prevTemplate = templateSel.value;
+        templateSel.innerHTML = state.checkTemplates.map(function (t) {
+          return '<option value="' + t.id + '">' + esc(t.name) + " (" + esc(t.prefix_template) + ")</option>";
+        }).join("") || '<option value="">Create a template first</option>';
+        if (prevTemplate && Array.from(templateSel.options).some(function (o) { return o.value === prevTemplate; })) {
+          templateSel.value = prevTemplate;
+        }
+
+        const annSel = document.getElementById("check-annotators");
+        const selectedAnns = Array.from(annSel.selectedOptions).map(function (o) { return o.value; });
+        annSel.innerHTML = state.annotators.map(function (a) {
+          return '<option value="' + a.id + '">' + esc(a.email) + (a.active ? "" : " (inactive)") + "</option>";
+        }).join("") || '<option value="">No annotators</option>';
+        Array.from(annSel.options).forEach(function (o) {
+          if (selectedAnns.indexOf(o.value) >= 0) o.selected = true;
+        });
+
+        const projSel = document.getElementById("check-projects");
+        const selectedProjects = Array.from(projSel.selectedOptions).map(function (o) { return o.value; });
+        projSel.innerHTML = state.projects.map(function (p) {
+          return '<option value="' + p.id + '">' + esc(p.name) + "</option>";
+        }).join("") || '<option value="">No projects</option>';
+        Array.from(projSel.options).forEach(function (o) {
+          if (selectedProjects.indexOf(o.value) >= 0) o.selected = true;
+        });
+
+        document.getElementById("run-upload-check").disabled = !state.checkTemplates.length;
+      }
+
+      function renderTemplates() {
+        const body = document.getElementById("templates-body");
+        if (!state.checkTemplates.length) {
+          body.innerHTML = '<tr><td colspan="5" class="muted">No check templates yet.</td></tr>';
+          return;
+        }
+        body.innerHTML = state.checkTemplates.map(function (t) {
+          return "<tr><td>" + t.id + "</td><td>" + esc(t.name) + "</td><td><code>" +
+            esc(t.prefix_template) + "</code></td><td>" + esc(t.storage_config_name || t.storage_config_id) +
+            "</td><td>" +
+            '<button type="button" class="secondary" data-template-edit="' + t.id + '">Edit</button> ' +
+            '<button type="button" class="danger" data-template-delete="' + t.id + '">Delete</button>' +
+            "</td></tr>";
+        }).join("");
+      }
+
+      async function refreshCheckMeta() {
+        const results = await Promise.all([
+          P.api("/api/storage-configs"),
+          P.api("/api/lead/check-templates"),
+        ]);
+        state.storageConfigs = results[0];
+        state.checkTemplates = results[1];
+        fillCheckMetaSelects();
+        renderTemplates();
+      }
+
+      function resetTemplateForm() {
+        document.getElementById("template-id").value = "";
+        document.getElementById("template-name").value = "";
+        document.getElementById("template-prefix").value = "";
+        document.getElementById("template-save").textContent = "Save template";
+        document.getElementById("template-cancel").style.display = "none";
+      }
+
+      function renderCheckResult() {
+        const body = document.getElementById("check-body");
+        const summary = document.getElementById("check-summary");
+        const unmatchedEl = document.getElementById("check-unmatched");
+        const res = state.checkResult;
+        if (!res) {
+          body.innerHTML = '<tr><td colspan="5" class="muted">No check run yet.</td></tr>';
+          summary.textContent = "";
+          unmatchedEl.style.display = "none";
+          return;
+        }
+        const rows = [];
+        let foundProjects = 0;
+        let totalProjects = 0;
+        (res.annotators || []).forEach(function (a) {
+          (a.projects || []).forEach(function (p) {
+            totalProjects += 1;
+            if (p.uploaded) foundProjects += 1;
+            const objects = (p.objects || []).map(function (o) {
+              return esc(o.name) + " (" + o.size + " bytes, " + esc(o.last_modified || "-") + ")";
+            }).join("<br>") || '<span class="muted">-</span>';
+            rows.push("<tr><td>" + esc(a.annotator_email) + "<div class=\"small\"><code>" +
+              esc(a.prefix) + "</code></div>" + (a.error ? '<div class="small" style="color:var(--bad)">' + esc(a.error) + "</div>" : "") +
+              "</td><td><code>" + esc(a.prefix) + "</code></td><td>" + esc(p.project_name) +
+              "</td><td>" + (p.uploaded ? '<span class="badge st-approved">found</span>' : '<span class="badge st-rejected">missing</span>') +
+              "</td><td class=\"small\">" + objects + "</td></tr>");
+          });
+        });
+        body.innerHTML = rows.join("") || '<tr><td colspan="5" class="muted">No visible projects/annotators.</td></tr>';
+        summary.textContent = "Date " + res.date + ": " + foundProjects + "/" + totalProjects +
+          " annotator-project uploads found; " + res.found + " object(s) listed via S3.";
+        const unmatched = [];
+        (res.annotators || []).forEach(function (a) {
+          (a.unmatched || []).forEach(function (o) {
+            unmatched.push(a.annotator_email + "  " + o.key + "  (" + o.size + " bytes)");
+          });
+        });
+        if (unmatched.length) {
+          unmatchedEl.style.display = "block";
+          unmatchedEl.textContent = "Unmatched objects under checked prefixes:\n" + unmatched.join("\n");
+        } else {
+          unmatchedEl.style.display = "none";
+        }
+      }
+
+      async function refreshProjects() {
+        state.projects = await P.api("/api/projects");
+        const select = document.getElementById("project-select");
+        const ids = state.projects.map(function (p) { return p.id; });
+        if (!state.projects.some(function (p) { return p.id === state.selectedProjectId; })) {
+          state.selectedProjectId = ids.length ? ids[0] : null;
+        }
+        select.innerHTML = state.projects.length
+          ? state.projects.map(function (p) {
+              return '<option value="' + p.id + '">' + esc(p.name) + "</option>";
+            }).join("")
+          : '<option value="">No projects yet</option>';
+        if (state.selectedProjectId !== null) select.value = String(state.selectedProjectId);
+        const dataFilter = document.getElementById("data-filter-project");
+        const prevFilter = dataFilter.value;
+        dataFilter.innerHTML = '<option value="">All my projects</option>' + state.projects.map(function (p) {
+          return '<option value="' + p.id + '">' + esc(p.name) + "</option>";
+        }).join("");
+        if (prevFilter && Array.from(dataFilter.options).some(function (o) { return o.value === prevFilter; })) {
+          dataFilter.value = prevFilter;
+        }
+        fillCheckMetaSelects();
+      }
+
+      function activeAnnotators() {
+        return state.annotators.filter(function (a) { return a.active; });
+      }
+
+      async function refreshVideos(force) {
+        const body = document.getElementById("videos-body");
+        if (state.selectedProjectId === null) {
+          if (lastVideoSig !== "") {
+            body.innerHTML = '<tr><td colspan="5" class="muted">No project selected.</td></tr>';
+            lastVideoSig = "";
+          }
+          return;
+        }
+        const videos = await P.api("/api/lead/videos?project_id=" + state.selectedProjectId);
+        const sig = JSON.stringify(videos);
+        if (!force && sig === lastVideoSig) return;
+        lastVideoSig = sig;
+        if (!videos.length) {
+          body.innerHTML = '<tr><td colspan="5" class="muted">No videos in this project yet. Import links in the Admin panel.</td></tr>';
+          return;
+        }
+        const annotators = activeAnnotators();
+        body.innerHTML = videos.map(function (v) {
+          let assignCell;
+          if (v.status === "unassigned") {
+            if (!annotators.length) {
+              assignCell = '<span class="muted small">No active annotators</span>';
+            } else {
+              const chosen = state.assignChoice[v.id] || String(annotators[0].id);
+              assignCell = '<select data-assign-select="' + v.id + '">' +
+                annotators.map(function (a) {
+                  return '<option value="' + a.id + '"' + (String(a.id) === chosen ? " selected" : "") + ">" + esc(a.email) + "</option>";
+                }).join("") + "</select> " +
+                '<button type="button" data-assign-btn="' + v.id + '">Assign</button>';
+            }
+          } else {
+            assignCell = '<span class="muted small">-</span>';
+          }
+          return "<tr><td>" + v.id + "</td><td><code>" + esc(v.s3_key) + "</code></td><td>" +
+            P.badge(v.status) + "</td><td>" + (v.annotator_email ? esc(v.annotator_email) : '<span class="muted">-</span>') +
+            "</td><td>" + assignCell + "</td></tr>";
+        }).join("");
+      }
+
+      document.getElementById("project-select").addEventListener("change", function (ev) {
+        state.selectedProjectId = parseInt(ev.target.value, 10) || null;
+        state.assignChoice = {};
+        lastVideoSig = "";
+        refreshVideos(true).catch(function (e) { P.toast(e.message, true); });
+      });
+
+      document.getElementById("videos-body").addEventListener("change", function (ev) {
+        const sel = ev.target.closest("select[data-assign-select]");
+        if (sel) state.assignChoice[sel.getAttribute("data-assign-select")] = sel.value;
+      });
+
+      document.getElementById("videos-body").addEventListener("click", async function (ev) {
+        const btn = ev.target.closest("button[data-assign-btn]");
+        if (!btn) return;
+        const videoId = btn.getAttribute("data-assign-btn");
+        const sel = btn.parentElement.querySelector("select[data-assign-select]");
+        if (!sel || !sel.value) { P.toast("Pick an annotator first", true); return; }
+        btn.disabled = true;
+        try {
+          await P.api("/api/lead/assignments", {
+            method: "POST",
+            body: { video_id: parseInt(videoId, 10), annotator_id: parseInt(sel.value, 10) },
+          });
+          P.toast("Video " + videoId + " assigned");
+          lastVideoSig = "";
+          await refreshVideos(true);
+        } catch (err) {
+          P.toast(err.message || "Could not assign video", true);
+          lastVideoSig = "";
+          await refreshVideos(true).catch(function () {});
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      // ---- submissions review -------------------------------------------
+      function reviewQuery() {
+        const params = new URLSearchParams();
+        const annotatorId = document.getElementById("review-annotator").value;
+        const from = document.getElementById("review-from").value;
+        const to = document.getElementById("review-to").value;
+        const status = document.getElementById("review-status").value;
+        if (annotatorId) params.set("annotator_id", annotatorId);
+        if (from) params.set("date_from", from);
+        if (to) params.set("date_to", to);
+        if (status) params.set("status", status);
+        const query = params.toString();
+        return query ? "?" + query : "";
+      }
+
+      function syncSelectionUi() {
+        document.querySelectorAll("#review-body input[data-sub-check]").forEach(function (cb) {
+          cb.checked = state.selectedSubmissions.has(parseInt(cb.getAttribute("data-sub-check"), 10));
+        });
+        const rows = state.submissions;
+        const all = document.getElementById("select-all");
+        const selectedVisible = rows.filter(function (r) { return state.selectedSubmissions.has(r.id); }).length;
+        all.checked = rows.length > 0 && selectedVisible === rows.length;
+        all.indeterminate = selectedVisible > 0 && selectedVisible < rows.length;
+        const btn = document.getElementById("download-selected");
+        btn.disabled = state.selectedSubmissions.size === 0;
+        btn.textContent = "Download selected (" + state.selectedSubmissions.size + ")";
+      }
+
+      function renderSubmissions() {
+        const body = document.getElementById("review-body");
+        const rows = state.submissions;
+        if (!rows.length) {
+          body.innerHTML = '<tr><td colspan="9" class="muted">No submissions match these filters.</td></tr>';
+          syncSelectionUi();
+          return;
+        }
+        body.innerHTML = rows.map(function (s) {
+          const checked = state.selectedSubmissions.has(s.id) ? " checked" : "";
+          const review = s.review;
+          let reviewText = '<span class="muted">-</span>';
+          if (review) {
+            reviewText = "<b>" + esc(review.decision) + "</b>" +
+              (review.comment ? ": " + esc(review.comment) : "") +
+              '<div class="muted small">' + esc(review.lead_email || "") + " " + esc(P.fmtDate(review.created_at)) + "</div>";
+          } else if (s.status === "rejected" && s.reject_reason) {
+            reviewText = '<span class="muted">-</span>';
+          }
+          const reason = s.reject_reason
+            ? '<div class="small" style="margin-top:4px"><b>Reason:</b> ' + esc(s.reject_reason) + "</div>"
+            : "";
+          let actions = '<button type="button" class="secondary" data-download-sub="' + s.id + '">Download</button> ';
+          if (s.status === "submitted") {
+            actions += '<button type="button" class="ok" data-approve-sub="' + s.id + '">Approve</button> ' +
+              '<button type="button" class="danger" data-reject-sub="' + s.id + '">Reject</button>';
+          } else {
+            actions += '<span class="muted small">reviewed</span>';
+          }
+          return "<tr>" +
+            '<td><input type="checkbox" data-sub-check="' + s.id + '"' + checked + "></td>" +
+            "<td>" + s.id + "</td>" +
+            "<td>" + esc(s.annotator_email) + "</td>" +
+            "<td><b>" + esc(s.project_name) + "</b><div class=\"small\"><code>" + esc(s.s3_key) + "</code></div></td>" +
+            "<td>v" + s.version + "</td>" +
+            '<td class="small">' + esc(P.fmtDate(s.submitted_at)) + "</td>" +
+            "<td>" + P.badge(s.status) + reason + "</td>" +
+            "<td>" + reviewText + "</td>" +
+            "<td>" + actions + "</td>" +
+            "</tr>";
+        }).join("");
+        syncSelectionUi();
+      }
+
+      async function refreshSubmissions(force) {
+        const rows = await P.api("/api/lead/submissions" + reviewQuery());
+        const sig = JSON.stringify(rows);
+        if (!force && sig === lastSubmissionSig) return rows;
+        lastSubmissionSig = sig;
+        state.submissions = rows;
+        const visible = new Set(rows.map(function (r) { return r.id; }));
+        Array.from(state.selectedSubmissions).forEach(function (id) {
+          if (!visible.has(id)) state.selectedSubmissions.delete(id);
+        });
+        renderSubmissions();
+        return rows;
+      }
+
+      async function downloadSubmissions(ids) {
+        if (!ids.length) { P.toast("Select at least one submission", true); return; }
+        const btn = document.getElementById("download-selected");
+        btn.disabled = true;
+        try {
+          await P.downloadBlob(
+            "/api/lead/submissions/download",
+            "submissions_review_" + ids.length + ".zip",
+            { method: "POST", body: { submission_ids: ids } }
+          );
+          P.toast("Downloaded zip for " + ids.length + " submission(s) for offline review");
+        } catch (err) {
+          P.toast(err.message || "Download failed", true);
+        } finally {
+          syncSelectionUi();
+        }
+      }
+
+      async function reviewSubmission(id, decision, comment) {
+        try {
+          const result = await P.api("/api/lead/submissions/" + id + "/review", {
+            method: "POST",
+            body: { decision: decision, comment: comment },
+          });
+          P.toast("Submission #" + id + " " + result.video_status + " (v" + result.status + ")");
+          state.selectedSubmissions.delete(id);
+          lastSubmissionSig = "";
+          lastVideoSig = "";
+          await Promise.all([
+            refreshSubmissions(true),
+            refreshVideos(true).catch(function () {}),
+          ]);
+        } catch (err) {
+          P.toast(err.message || "Review failed", true);
+          lastSubmissionSig = "";
+          await refreshSubmissions(true).catch(function () {});
+        }
+      }
+
+      ["review-annotator", "review-from", "review-to", "review-status"].forEach(function (id) {
+        document.getElementById(id).addEventListener("change", function () {
+          state.selectedSubmissions.clear();
+          lastSubmissionSig = "";
+          refreshSubmissions(true).catch(function (e) { P.toast(e.message, true); });
+        });
+      });
+
+      document.getElementById("select-all").addEventListener("change", function (ev) {
+        const checked = ev.target.checked;
+        state.submissions.forEach(function (s) {
+          if (checked) state.selectedSubmissions.add(s.id);
+          else state.selectedSubmissions.delete(s.id);
+        });
+        syncSelectionUi();
+      });
+
+      document.getElementById("review-body").addEventListener("change", function (ev) {
+        const cb = ev.target.closest("input[data-sub-check]");
+        if (!cb) return;
+        const id = parseInt(cb.getAttribute("data-sub-check"), 10);
+        if (cb.checked) state.selectedSubmissions.add(id);
+        else state.selectedSubmissions.delete(id);
+        syncSelectionUi();
+      });
+
+      document.getElementById("download-selected").addEventListener("click", function () {
+        downloadSubmissions(Array.from(state.selectedSubmissions));
+      });
+
+      document.getElementById("review-body").addEventListener("click", async function (ev) {
+        const downloadBtn = ev.target.closest("button[data-download-sub]");
+        const approveBtn = ev.target.closest("button[data-approve-sub]");
+        const rejectBtn = ev.target.closest("button[data-reject-sub]");
+        if (downloadBtn) {
+          await downloadSubmissions([parseInt(downloadBtn.getAttribute("data-download-sub"), 10)]);
+        } else if (approveBtn) {
+          const id = parseInt(approveBtn.getAttribute("data-approve-sub"), 10);
+          const comment = window.prompt("Approval comment (optional):", "");
+          if (comment === null) return;
+          await reviewSubmission(id, "approved", comment);
+        } else if (rejectBtn) {
+          const id = parseInt(rejectBtn.getAttribute("data-reject-sub"), 10);
+          const comment = window.prompt("Rejection reason (required):", "");
+          if (comment === null) return;
+          if (!comment.trim()) { P.toast("A rejection reason is required", true); return; }
+          await reviewSubmission(id, "rejected", comment);
+        }
+      });
+
+      // ---- dataset upload batch review ----------------------------------
+      function batchQuery() {
+        const params = [];
+        const annotatorId = document.getElementById("batch-filter-annotator").value;
+        const status = document.getElementById("batch-filter-status").value;
+        const from = document.getElementById("batch-filter-from").value;
+        const to = document.getElementById("batch-filter-to").value;
+        if (annotatorId) params.push("annotator_id=" + encodeURIComponent(annotatorId));
+        if (status) params.push("status=" + encodeURIComponent(status));
+        if (from) params.push("date_from=" + encodeURIComponent(from));
+        if (to) params.push("date_to=" + encodeURIComponent(to));
+        return params.length ? "?" + params.join("&") : "";
+      }
+
+      function syncBatchSelectionUi() {
+        const count = state.selectedBatches.size;
+        const btn = document.getElementById("download-selected-batches");
+        btn.disabled = count === 0;
+        btn.textContent = "Download merged selected (" + count + ")";
+        const all = document.getElementById("select-all-batches");
+        all.checked = state.batches.length > 0 && state.batches.every(function (b) {
+          return state.selectedBatches.has(b.id);
+        });
+      }
+
+      function renderBatches() {
+        const body = document.getElementById("batches-body");
+        const rows = state.batches;
+        if (!rows.length) {
+          body.innerHTML = '<tr><td colspan="12" class="muted">No upload batches match these filters.</td></tr>';
+          syncBatchSelectionUi();
+          return;
+        }
+        body.innerHTML = rows.map(function (b) {
+          const reviewBits = [];
+          if (b.reject_reason) {
+            reviewBits.push('<div class="badge st-rejected" style="white-space:normal">Reason: ' + esc(b.reject_reason) + "</div>");
+          }
+          if (b.latest_review && b.latest_review.comment) {
+            reviewBits.push('<div class="small muted">' + esc(b.latest_review.lead_email || "lead") + ": " +
+              esc(b.latest_review.comment) + "</div>");
+          }
+          const finalStatus = ["submitted", "approved", "rejected"].indexOf(b.status) >= 0;
+          let actions = "";
+          if (finalStatus) {
+            actions += '<button type="button" class="secondary" data-batch-download-url="' + b.id + '">Download</button> ';
+          }
+          if (b.status === "submitted") {
+            actions += '<button type="button" data-batch-approve="' + b.id + '">Approve</button> ' +
+              '<button type="button" class="secondary" data-batch-reject="' + b.id + '">Reject</button>';
+          }
+          const manifest = b.manifest || {};
+          const pkg = b.package || null;
+          const slug = pkg && pkg.dataset_slug ? pkg.dataset_slug : "";
+          const partsText = (b.parts || []).length + " / " + (b.parts_total || 0) +
+            (b.parts_total ? "" : "");
+          return "<tr>" +
+            '<td><input type="checkbox" data-batch-check="' + b.id + '"' +
+              (state.selectedBatches.has(b.id) ? " checked" : "") +
+              (finalStatus ? "" : " disabled") + "></td>" +
+            "<td>" + b.id + "</td>" +
+            "<td>" + esc(b.annotator_email || b.annotator_id) + "</td>" +
+            "<td>" + esc(b.project_name || b.project_id) + "</td>" +
+            '<td class="small">' + esc(b.date) + "</td>" +
+            "<td><b>" + esc(b.dataset_name) + "</b>" +
+              (slug ? '<div class="small muted"><code>' + esc(slug) + "</code></div>" : "") +
+              (manifest.client_manifest ? '<div class="small muted">client: ' + esc(manifest.client_manifest.source || "labelme") + "</div>" : "") +
+            "</td>" +
+            "<td>v" + b.version + "</td>" +
+            "<td>" + P.badge(b.status) + "</td>" +
+            "<td>" + (b.frames_done || 0) + " / " + (b.frames_total || 0) + "</td>" +
+            "<td>" + partsText + "</td>" +
+            '<td class="small">' + (reviewBits.join("") || '<span class="muted">-</span>') + "</td>" +
+            "<td>" + (actions || '<span class="muted small">-</span>') + "</td>" +
+            "</tr>";
+        }).join("");
+        syncBatchSelectionUi();
+      }
+
+      async function refreshBatches(force) {
+        const rows = await P.api("/api/lead/upload-batches" + batchQuery());
+        const sig = JSON.stringify(rows);
+        if (!force && sig === lastBatchSig) return rows;
+        lastBatchSig = sig;
+        state.batches = rows;
+        const visible = new Set(rows.map(function (r) { return r.id; }));
+        Array.from(state.selectedBatches).forEach(function (id) {
+          if (!visible.has(id)) state.selectedBatches.delete(id);
+        });
+        renderBatches();
+        return rows;
+      }
+
+      async function downloadBatches(ids) {
+        const finalIds = ids.filter(function (id) {
+          return state.batches.some(function (b) {
+            return b.id === id && ["submitted", "approved", "rejected"].indexOf(b.status) >= 0;
+          });
+        });
+        if (!finalIds.length) { P.toast("Select at least one submitted, approved or rejected batch", true); return; }
+        const btn = document.getElementById("download-selected-batches");
+        btn.disabled = true;
+        try {
+          await P.downloadBlob(
+            "/api/lead/upload-batches/download",
+            "datasets_review_" + finalIds.length + ".zip",
+            { method: "POST", body: { batch_ids: finalIds } }
+          );
+          P.toast("Downloaded side-by-side review zip for " + finalIds.length + " dataset batch(es)");
+        } catch (err) {
+          P.toast(err.message || "Dataset download failed", true);
+        } finally {
+          syncBatchSelectionUi();
+        }
+      }
+
+      async function reviewBatch(id, decision, comment) {
+        try {
+          const result = await P.api("/api/lead/upload-batches/" + id + "/review", {
+            method: "POST",
+            body: { decision: decision, comment: comment },
+          });
+          P.toast("Dataset batch #" + id + " " + result.status);
+          state.selectedBatches.delete(id);
+          lastBatchSig = "";
+          await refreshBatches(true);
+        } catch (err) {
+          P.toast(err.message || "Dataset review failed", true);
+          lastBatchSig = "";
+          await refreshBatches(true).catch(function () {});
+        }
+      }
+
+      ["batch-filter-annotator", "batch-filter-status", "batch-filter-from", "batch-filter-to"].forEach(function (id) {
+        document.getElementById(id).addEventListener("change", function () {
+          state.selectedBatches.clear();
+          lastBatchSig = "";
+          refreshBatches(true).catch(function (e) { P.toast(e.message || "Could not load upload batches", true); });
+        });
+      });
+
+      document.getElementById("select-all-batches").addEventListener("change", function (ev) {
+        const checked = ev.target.checked;
+        state.batches.forEach(function (b) {
+          if (["submitted", "approved", "rejected"].indexOf(b.status) < 0) return;
+          if (checked) state.selectedBatches.add(b.id);
+          else state.selectedBatches.delete(b.id);
+        });
+        renderBatches();
+      });
+
+      document.getElementById("batches-body").addEventListener("change", function (ev) {
+        const cb = ev.target.closest("input[data-batch-check]");
+        if (!cb) return;
+        const id = parseInt(cb.getAttribute("data-batch-check"), 10);
+        if (cb.checked) state.selectedBatches.add(id);
+        else state.selectedBatches.delete(id);
+        syncBatchSelectionUi();
+      });
+
+      document.getElementById("download-selected-batches").addEventListener("click", function () {
+        downloadBatches(Array.from(state.selectedBatches));
+      });
+
+      document.getElementById("batches-body").addEventListener("click", async function (ev) {
+        const downloadBtn = ev.target.closest("button[data-batch-download-url]");
+        const approveBtn = ev.target.closest("button[data-batch-approve]");
+        const rejectBtn = ev.target.closest("button[data-batch-reject]");
+        if (downloadBtn) {
+          const id = parseInt(downloadBtn.getAttribute("data-batch-download-url"), 10);
+          downloadBtn.disabled = true;
+          try {
+            const data = await P.api("/api/lead/upload-batches/" + id + "/download-url", { method: "POST" });
+            window.open(data.download_url, "_blank", "noopener");
+            P.toast("Opening merged package " + data.filename + " (link valid " + data.expires_in + "s)");
+          } catch (err) {
+            P.toast(err.message || "Could not create download link", true);
+          } finally {
+            downloadBtn.disabled = false;
+          }
+        } else if (approveBtn) {
+          const id = parseInt(approveBtn.getAttribute("data-batch-approve"), 10);
+          const comment = window.prompt("Approval comment (optional):", "");
+          if (comment === null) return;
+          await reviewBatch(id, "approved", comment);
+        } else if (rejectBtn) {
+          const id = parseInt(rejectBtn.getAttribute("data-batch-reject"), 10);
+          const comment = window.prompt("Rejection reason (required):", "");
+          if (comment === null) return;
+          if (!comment.trim()) { P.toast("A rejection reason is required", true); return; }
+          await reviewBatch(id, "rejected", comment);
+        }
+      });
+
+      // ---- QA push jobs -------------------------------------------------
+      function formatJobDetail(job) {
+        const lines = [
+          "Job #" + job.id + " — " + job.status + " (attempts: " + job.attempts + ")",
+          "Annotator: " + (job.annotator_email || job.annotator_id) +
+            " | date range: " + (job.date_from || "any") + " .. " + (job.date_to || "any"),
+          "Destination bucket: " + job.dest_bucket,
+          "Created: " + P.fmtDate(job.created_at) + " by " + (job.created_by_email || job.created_by) +
+            " | Updated: " + P.fmtDate(job.updated_at),
+          "Items: " + job.items_total + " total, " + job.items_copied + " copied, " +
+            job.items_failed + " failed, " + job.items_pending + " pending",
+        ];
+        if (job.error) lines.push("Job error: " + job.error);
+        (job.items || []).forEach(function (item) {
+          const ref = item.upload_batch_id
+            ? "upload batch #" + item.upload_batch_id + (item.part_number ? " part " + item.part_number : "")
+            : "submission #" + item.submission_id;
+          lines.push(
+            "  item #" + item.id + " " + ref + " [" + item.status + "] " +
+            "s3://" + item.source_bucket + "/" + item.source_key + " -> " +
+            "s3://" + item.dest_bucket + "/" + item.dest_key +
+            (item.error ? " | ERROR: " + item.error : "")
+          );
+        });
+        return lines.join("\n");
+      }
+
+      function updateJobDetail() {
+        const pre = document.getElementById("qa-detail");
+        if (state.qaDetailId === null) {
+          pre.style.display = "none";
+          pre.textContent = "";
+          return;
+        }
+        const job = state.qaJobs.find(function (j) { return j.id === state.qaDetailId; });
+        if (!job) {
+          pre.style.display = "block";
+          pre.textContent = "Job #" + state.qaDetailId + " not found.";
+          return;
+        }
+        pre.style.display = "block";
+        pre.textContent = formatJobDetail(job);
+      }
+
+      function renderQAJobs() {
+        const body = document.getElementById("qa-jobs-body");
+        const jobs = state.qaJobs;
+        if (!jobs.length) {
+          body.innerHTML = '<tr><td colspan="9" class="muted">No QA push jobs yet. Approve submissions, then push them here.</td></tr>';
+          updateJobDetail();
+          return;
+        }
+        body.innerHTML = jobs.map(function (job) {
+          const canRetry = job.status === "failed" || job.status === "pending";
+          const itemsText = job.items_copied + "/" + job.items_total + " copied" +
+            (job.items_failed ? ", " + job.items_failed + " failed" : "") +
+            (job.items_pending ? ", " + job.items_pending + " pending" : "");
+          const errText = job.error
+            ? '<div class="small" style="color:var(--bad); max-width:240px">' + esc(job.error.slice(0, 140)) + (job.error.length > 140 ? "…" : "") + "</div>"
+            : "";
+          return "<tr>" +
+            "<td>" + job.id + "</td>" +
+            "<td>" + esc(job.annotator_email || job.annotator_id) + "</td>" +
+            '<td class="small">' + esc(job.date_from || "any") + " .. " + esc(job.date_to || "any") + "</td>" +
+            "<td>" + P.badge(job.status) + errText + "</td>" +
+            "<td>" + job.attempts + "</td>" +
+            '<td class="small">' + esc(itemsText) + "</td>" +
+            '<td class="small">' + esc(P.fmtDate(job.created_at)) + "</td>" +
+            '<td class="small">' + esc(P.fmtDate(job.updated_at)) + "</td>" +
+            "<td>" +
+              '<button type="button" class="secondary" data-job-details="' + job.id + '">Details</button> ' +
+              (canRetry ? '<button type="button" data-job-retry="' + job.id + '">Retry</button>' : "") +
+            "</td></tr>";
+        }).join("");
+        updateJobDetail();
+      }
+
+      async function refreshQAJobs(force) {
+        const jobs = await P.api("/api/lead/qa/jobs");
+        const sig = JSON.stringify(jobs);
+        if (!force && sig === lastJobSig) return jobs;
+        lastJobSig = sig;
+        state.qaJobs = jobs;
+        renderQAJobs();
+        return jobs;
+      }
+
+      function qaBody() {
+        const annotatorId = document.getElementById("qa-annotator").value;
+        if (!annotatorId) { P.toast("Pick an annotator first", true); return null; }
+        const body = { annotator_id: parseInt(annotatorId, 10) };
+        const from = document.getElementById("qa-from").value;
+        const to = document.getElementById("qa-to").value;
+        if (from) body.date_from = from;
+        if (to) body.date_to = to;
+        return body;
+      }
+
+      document.getElementById("qa-push").addEventListener("click", async function () {
+        const body = qaBody();
+        if (!body) return;
+        const btn = document.getElementById("qa-push");
+        btn.disabled = true;
+        try {
+          const job = await P.api("/api/lead/qa/jobs", { method: "POST", body: body });
+          state.qaDetailId = job.id;
+          P.toast("QA job #" + job.id + " " + job.status + " (" + job.items_copied + "/" + job.items_total + " copied)",
+            job.status === "failed");
+          lastJobSig = "";
+          await refreshQAJobs(true);
+        } catch (err) {
+          P.toast(err.message || "QA push failed", true);
+        } finally {
+          btn.disabled = !state.annotators.length;
+        }
+      });
+
+      document.getElementById("qa-jobs-body").addEventListener("click", async function (ev) {
+        const detailsBtn = ev.target.closest("button[data-job-details]");
+        const retryBtn = ev.target.closest("button[data-job-retry]");
+        if (detailsBtn) {
+          const id = parseInt(detailsBtn.getAttribute("data-job-details"), 10);
+          if (state.qaDetailId === id) {
+            state.qaDetailId = null;
+          } else {
+            state.qaDetailId = id;
+            try {
+              const job = await P.api("/api/lead/qa/jobs/" + id);
+              state.qaJobs = state.qaJobs.map(function (j) { return j.id === id ? job : j; });
+            } catch (err) {
+              P.toast(err.message || "Could not load QA job", true);
+            }
+          }
+          renderQAJobs();
+        } else if (retryBtn) {
+          const id = parseInt(retryBtn.getAttribute("data-job-retry"), 10);
+          retryBtn.disabled = true;
+          try {
+            const job = await P.api("/api/lead/qa/jobs/" + id + "/retry", { method: "POST" });
+            state.qaDetailId = job.id;
+            P.toast("QA job #" + job.id + " " + job.status + " (attempt " + job.attempts + ")",
+              job.status === "failed");
+            lastJobSig = "";
+            await refreshQAJobs(true);
+          } catch (err) {
+            P.toast(err.message || "Retry failed", true);
+            lastJobSig = "";
+            await refreshQAJobs(true).catch(function () {});
+          } finally {
+            retryBtn.disabled = false;
+          }
+        }
+      });
+
+      // ---- iteration 2: stats, data assignment, upload check ------------
+      ["data-filter-project", "data-filter-kind", "data-filter-status"].forEach(function (id) {
+        document.getElementById(id).addEventListener("change", function () {
+          lastDataSig = "";
+          refreshDataItems(true).catch(function (e) { P.toast(e.message || "Could not load data items", true); });
+        });
+      });
+
+      document.getElementById("data-items-body").addEventListener("change", function (ev) {
+        const sel = ev.target.closest("select[data-data-assign-select]");
+        if (sel) state.dataAssignChoice[sel.getAttribute("data-data-assign-select")] = sel.value;
+      });
+
+      document.getElementById("data-items-body").addEventListener("click", async function (ev) {
+        const btn = ev.target.closest("button[data-data-assign-btn]");
+        if (!btn) return;
+        const itemId = btn.getAttribute("data-data-assign-btn");
+        const sel = btn.parentElement.querySelector("select[data-data-assign-select]");
+        if (!sel || !sel.value) { P.toast("Pick an annotator first", true); return; }
+        btn.disabled = true;
+        try {
+          await P.api("/api/lead/data-assignments", {
+            method: "POST",
+            body: { data_item_id: parseInt(itemId, 10), annotator_id: parseInt(sel.value, 10) },
+          });
+          P.toast("Data item " + itemId + " assigned");
+          delete state.dataAssignChoice[itemId];
+          lastDataSig = "";
+          lastStatsSig = "";
+          await Promise.all([refreshDataItems(true), refreshLeadStats()]);
+        } catch (err) {
+          P.toast(err.message || "Could not assign data item", true);
+          lastDataSig = "";
+          await refreshDataItems(true).catch(function () {});
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById("template-cancel").addEventListener("click", resetTemplateForm);
+
+      document.getElementById("template-form").addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        const id = document.getElementById("template-id").value;
+        const configId = document.getElementById("template-config").value;
+        if (!configId) { P.toast("Create/select a storage config first", true); return; }
+        const body = {
+          name: document.getElementById("template-name").value.trim(),
+          prefix_template: document.getElementById("template-prefix").value.trim(),
+          storage_config_id: parseInt(configId, 10),
+        };
+        const btn = document.getElementById("template-save");
+        btn.disabled = true;
+        try {
+          if (id) {
+            await P.api("/api/lead/check-templates/" + id, { method: "PATCH", body: body });
+            P.toast("Check template updated");
+          } else {
+            await P.api("/api/lead/check-templates", { method: "POST", body: body });
+            P.toast("Check template created");
+          }
+          resetTemplateForm();
+          state.checkResult = null;
+          renderCheckResult();
+          await refreshCheckMeta();
+        } catch (err) {
+          P.toast(err.message || "Could not save template", true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById("templates-body").addEventListener("click", async function (ev) {
+        const editBtn = ev.target.closest("button[data-template-edit]");
+        const deleteBtn = ev.target.closest("button[data-template-delete]");
+        if (editBtn) {
+          const id = parseInt(editBtn.getAttribute("data-template-edit"), 10);
+          const t = state.checkTemplates.find(function (x) { return x.id === id; });
+          if (!t) return;
+          document.getElementById("template-id").value = String(t.id);
+          document.getElementById("template-name").value = t.name;
+          document.getElementById("template-prefix").value = t.prefix_template;
+          document.getElementById("template-config").value = String(t.storage_config_id);
+          document.getElementById("template-save").textContent = "Update template";
+          document.getElementById("template-cancel").style.display = "";
+        } else if (deleteBtn) {
+          const id = parseInt(deleteBtn.getAttribute("data-template-delete"), 10);
+          if (!window.confirm("Delete check template #" + id + "?")) return;
+          deleteBtn.disabled = true;
+          try {
+            await P.api("/api/lead/check-templates/" + id, { method: "DELETE" });
+            P.toast("Check template deleted");
+            if (document.getElementById("template-id").value === String(id)) resetTemplateForm();
+            state.checkResult = null;
+            renderCheckResult();
+            await refreshCheckMeta();
+          } catch (err) {
+            P.toast(err.message || "Could not delete template", true);
+            deleteBtn.disabled = false;
+          }
+        }
+      });
+
+      document.getElementById("run-upload-check").addEventListener("click", async function () {
+        const date = document.getElementById("check-date").value;
+        const templateId = document.getElementById("check-template").value;
+        const annotatorIds = Array.from(document.getElementById("check-annotators").selectedOptions).map(function (o) {
+          return parseInt(o.value, 10);
+        });
+        const projectIds = Array.from(document.getElementById("check-projects").selectedOptions).map(function (o) {
+          return parseInt(o.value, 10);
+        });
+        if (!date) { P.toast("Pick a date", true); return; }
+        if (!templateId) { P.toast("Pick a check template", true); return; }
+        if (!annotatorIds.length) { P.toast("Select at least one annotator", true); return; }
+        const body = { annotator_ids: annotatorIds, date: date, template_id: parseInt(templateId, 10) };
+        if (projectIds.length) body.project_ids = projectIds;
+        const btn = document.getElementById("run-upload-check");
+        btn.disabled = true;
+        try {
+          state.checkResult = await P.api("/api/lead/upload-check", { method: "POST", body: body });
+          renderCheckResult();
+          P.toast("Upload check complete: " + state.checkResult.found + " object(s) listed", false);
+        } catch (err) {
+          P.toast(err.message || "Upload check failed", true);
+        } finally {
+          btn.disabled = !state.checkTemplates.length;
+        }
+      });
+
+      document.getElementById("launch-labelme-btn").addEventListener("click", function () {
+        P.launchLabelme("review");
+      });
+
+      // ---- initial load + polling ---------------------------------------
+      async function refreshAll() {
+        await refreshAnnotators();
+        await refreshProjects();
+        await refreshCheckMeta();
+        await Promise.all([
+          refreshLeadStats(),
+          refreshVideos(false),
+          refreshSubmissions(false),
+          refreshBatches(false),
+          refreshQAJobs(false),
+          refreshDataItems(false),
+        ]);
+      }
+
+      document.getElementById("check-date").value = new Date().toISOString().slice(0, 10);
+      try {
+        await refreshAll();
+      } catch (err) {
+        P.toast(err.message || "Failed to load dashboard", true);
+      }
+      P.startPolling(async function () {
+        await refreshAnnotators();
+        await refreshProjects();
+        await refreshLeadStats();
+        await refreshVideos(false);
+        await refreshSubmissions(false);
+        await refreshBatches(false);
+        await refreshQAJobs(false);
+        await refreshDataItems(false);
+      }, 3000);
+    })();
+  </script>
+</body>
+</html>

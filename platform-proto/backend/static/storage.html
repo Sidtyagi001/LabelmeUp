@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Storage configs - Annotation Platform</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <span class="brand">Annotation Platform</span>
+    <span class="links">
+      <a data-role="admin" href="/admin">Admin</a>
+      <a data-role="lead" href="/lead">Lead</a>
+      <a data-role="annotator" href="/annotator">Annotator</a>
+      <a data-role="admin" href="/storage">Storage</a>
+      <a data-role="lead" href="/storage">Storage</a>
+    </span>
+    <span class="who" id="nav-user"></span>
+    <button class="secondary" id="logout-btn" type="button">Logout</button>
+  </header>
+  <main>
+    <h1>Storage configurations</h1>
+    <p class="muted small">
+      Admin and Lead share this page with identical access. Secret keys are encrypted
+      at rest with <code>FERNET_KEY</code> and are never shown again after saving.
+    </p>
+
+    <section class="card">
+      <h2 id="form-title">Add storage configuration</h2>
+      <form id="storage-form">
+        <input type="hidden" id="cfg-id">
+        <div class="row">
+          <label class="inline">Name <input id="cfg-name" required placeholder="Wasabi main"></label>
+          <label class="inline">Scope
+            <select id="cfg-scope">
+              <option value="global">global</option>
+              <option value="project">project</option>
+            </select>
+          </label>
+          <label class="inline">Project (for project scope)
+            <select id="cfg-project"><option value="">-</option></select>
+          </label>
+        </div>
+        <div class="row">
+          <label class="inline" style="flex:1">Endpoint <input id="cfg-endpoint" required placeholder="http://127.0.0.1:9000"></label>
+          <label class="inline" style="flex:1">Public endpoint (optional) <input id="cfg-public-endpoint" placeholder="https://..."></label>
+        </div>
+        <div class="row">
+          <label class="inline">Annotations bucket <input id="cfg-bucket" required value="annotations"></label>
+          <label class="inline">Raw bucket <input id="cfg-raw-bucket" value="source-videos"></label>
+          <label class="inline">QA bucket <input id="cfg-qa-bucket" value="qa-reviewed"></label>
+        </div>
+        <div class="row">
+          <label class="inline">Access key <input id="cfg-access-key" required autocomplete="off"></label>
+          <label class="inline">Secret key <input id="cfg-secret-key" type="password" autocomplete="new-password" placeholder="required for new config"></label>
+          <label class="inline">Region <input id="cfg-region" value="us-east-1"></label>
+        </div>
+        <div class="row">
+          <label class="inline"><input id="cfg-default" type="checkbox"> Global default</label>
+          <button type="submit" id="cfg-save">Save configuration</button>
+          <button type="button" class="secondary" id="cfg-cancel" style="display:none">Cancel edit</button>
+          <span class="muted small" id="cfg-hint"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Configured endpoints</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th><th>Name</th><th>Scope</th><th>Endpoint</th>
+            <th>Buckets (ann / raw / qa)</th><th>Access key</th><th>Secret</th>
+            <th>Global default</th><th>Project defaults</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="configs-body"><tr><td colspan="10" class="muted">Loading...</td></tr></tbody>
+      </table>
+      <pre id="config-result" class="result" style="display:none"></pre>
+    </section>
+
+    <section class="card">
+      <h2>Set default config for a project</h2>
+      <div class="row">
+        <label class="inline">Project <select id="default-project"></select></label>
+        <label class="inline">Storage config <select id="default-config"></select></label>
+        <button type="button" id="set-project-default">Set project default</button>
+        <button type="button" class="secondary" id="clear-project-default">Use global/default env</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+  <script>
+    (async function () {
+      const P = window.Platform;
+      const esc = P.esc;
+      const user = await P.requireAnyRole(["admin", "lead"]);
+      if (!user) return;
+
+      const state = { configs: [], projects: [], editingId: null };
+
+      function renderProjects() {
+        const cfgProject = document.getElementById("cfg-project");
+        const defProject = document.getElementById("default-project");
+        const prevCfg = cfgProject.value;
+        const prevDef = defProject.value;
+        const opts = state.projects.map(function (p) {
+          return '<option value="' + p.id + '">' + esc(p.name) + "</option>";
+        }).join("");
+        cfgProject.innerHTML = '<option value="">-</option>' + opts;
+        defProject.innerHTML = opts || '<option value="">No projects</option>';
+        if (prevCfg && Array.from(cfgProject.options).some(function (o) { return o.value === prevCfg; })) cfgProject.value = prevCfg;
+        if (prevDef && Array.from(defProject.options).some(function (o) { return o.value === prevDef; })) defProject.value = prevDef;
+      }
+
+      function renderConfigs() {
+        const body = document.getElementById("configs-body");
+        const defConfig = document.getElementById("default-config");
+        const prevDefConfig = defConfig.value;
+        defConfig.innerHTML = state.configs.map(function (c) {
+          return '<option value="' + c.id + '">' + esc(c.name) + " [" + esc(c.scope) + "]</option>";
+        }).join("");
+        if (prevDefConfig && Array.from(defConfig.options).some(function (o) { return o.value === prevDefConfig; })) {
+          defConfig.value = prevDefConfig;
+        }
+        if (!state.configs.length) {
+          body.innerHTML = '<tr><td colspan="10" class="muted">No storage configs yet. Add one above or the backend uses .env defaults.</td></tr>';
+          return;
+        }
+        body.innerHTML = state.configs.map(function (c) {
+          const scope = c.scope === "project" ? "project #" + c.project_id : "global";
+          const defs = (c.default_for_projects || []).map(function (p) { return esc(p.name); }).join(", ") || "-";
+          return "<tr>" +
+            "<td>" + c.id + "</td>" +
+            "<td>" + esc(c.name) + "</td>" +
+            "<td>" + esc(scope) + "</td>" +
+            "<td><code>" + esc(c.endpoint) + "</code>" + (c.public_endpoint ? '<div class="muted small">public: ' + esc(c.public_endpoint) + "</div>" : "") + "</td>" +
+            "<td class=\"small\"><code>" + esc(c.bucket) + "</code> / <code>" + esc(c.raw_bucket) + "</code> / <code>" + esc(c.qa_bucket) + "</code></td>" +
+            "<td><code>" + esc(c.access_key) + "</code></td>" +
+            "<td>" + (c.secret_key_set ? "set (hidden)" : "-") + "</td>" +
+            "<td>" + (c.is_default ? '<span class="badge st-approved">global default</span>' : "-") + "</td>" +
+            "<td class=\"small\">" + defs + "</td>" +
+            "<td>" +
+              '<button type="button" class="secondary" data-cfg-edit="' + c.id + '">Edit</button> ' +
+              '<button type="button" data-cfg-test="' + c.id + '">Test</button> ' +
+              (c.scope === "global" && !c.is_default ? '<button type="button" class="secondary" data-cfg-global="' + c.id + '">Set global default</button>' : "") +
+            "</td></tr>";
+        }).join("");
+      }
+
+      async function refresh() {
+        const results = await Promise.all([
+          P.api("/api/storage-configs"),
+          P.api("/api/projects"),
+        ]);
+        state.configs = results[0];
+        state.projects = results[1];
+        renderProjects();
+        renderConfigs();
+      }
+
+      function resetForm() {
+        state.editingId = null;
+        document.getElementById("storage-form").reset();
+        document.getElementById("cfg-id").value = "";
+        document.getElementById("cfg-region").value = "us-east-1";
+        document.getElementById("cfg-bucket").value = "annotations";
+        document.getElementById("cfg-raw-bucket").value = "source-videos";
+        document.getElementById("cfg-qa-bucket").value = "qa-reviewed";
+        document.getElementById("cfg-endpoint").value = "";
+        document.getElementById("form-title").textContent = "Add storage configuration";
+        document.getElementById("cfg-save").textContent = "Save configuration";
+        document.getElementById("cfg-cancel").style.display = "none";
+        document.getElementById("cfg-hint").textContent = "";
+      }
+
+      function editConfig(id) {
+        const c = state.configs.find(function (x) { return x.id === id; });
+        if (!c) return;
+        state.editingId = id;
+        document.getElementById("cfg-id").value = c.id;
+        document.getElementById("cfg-name").value = c.name;
+        document.getElementById("cfg-scope").value = c.scope;
+        document.getElementById("cfg-project").value = c.project_id ? String(c.project_id) : "";
+        document.getElementById("cfg-endpoint").value = c.endpoint;
+        document.getElementById("cfg-public-endpoint").value = c.public_endpoint || "";
+        document.getElementById("cfg-bucket").value = c.bucket;
+        document.getElementById("cfg-raw-bucket").value = c.raw_bucket || "";
+        document.getElementById("cfg-qa-bucket").value = c.qa_bucket || "";
+        document.getElementById("cfg-access-key").value = c.access_key;
+        document.getElementById("cfg-secret-key").value = "";
+        document.getElementById("cfg-secret-key").placeholder = "leave blank to keep existing secret";
+        document.getElementById("cfg-region").value = c.region;
+        document.getElementById("cfg-default").checked = !!c.is_default;
+        document.getElementById("form-title").textContent = "Edit storage configuration #" + c.id;
+        document.getElementById("cfg-save").textContent = "Save changes";
+        document.getElementById("cfg-cancel").style.display = "";
+        document.getElementById("cfg-hint").textContent = "Secret key is never displayed; leave blank to keep it.";
+      }
+
+      document.getElementById("cfg-cancel").addEventListener("click", resetForm);
+
+      document.getElementById("storage-form").addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        const id = state.editingId;
+        const body = {
+          name: document.getElementById("cfg-name").value.trim(),
+          endpoint: document.getElementById("cfg-endpoint").value.trim(),
+          public_endpoint: document.getElementById("cfg-public-endpoint").value.trim() || null,
+          bucket: document.getElementById("cfg-bucket").value.trim(),
+          raw_bucket: document.getElementById("cfg-raw-bucket").value.trim() || null,
+          qa_bucket: document.getElementById("cfg-qa-bucket").value.trim() || null,
+          access_key: document.getElementById("cfg-access-key").value.trim(),
+          region: document.getElementById("cfg-region").value.trim() || "us-east-1",
+          scope: document.getElementById("cfg-scope").value,
+          project_id: document.getElementById("cfg-scope").value === "project" ? (parseInt(document.getElementById("cfg-project").value, 10) || null) : null,
+        };
+        const secret = document.getElementById("cfg-secret-key").value;
+        if (secret) body.secret_key = secret;
+        if (id === null) {
+          if (!secret) { P.toast("Secret key is required for a new config", true); return; }
+          body.is_default = document.getElementById("cfg-default").checked;
+        } else if (body.scope === "global") {
+          body.is_default = document.getElementById("cfg-default").checked;
+        }
+        const btn = document.getElementById("cfg-save");
+        btn.disabled = true;
+        try {
+          if (id === null) {
+            await P.api("/api/storage-configs", { method: "POST", body: body });
+            P.toast("Storage configuration created (secret encrypted at rest)");
+          } else {
+            await P.api("/api/storage-configs/" + id, { method: "PATCH", body: body });
+            P.toast("Storage configuration updated");
+          }
+          resetForm();
+          await refresh();
+        } catch (err) {
+          P.toast(err.message || "Save failed", true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById("configs-body").addEventListener("click", async function (ev) {
+        const editBtn = ev.target.closest("button[data-cfg-edit]");
+        const testBtn = ev.target.closest("button[data-cfg-test]");
+        const globalBtn = ev.target.closest("button[data-cfg-global]");
+        const resultEl = document.getElementById("config-result");
+        try {
+          if (editBtn) {
+            editConfig(parseInt(editBtn.getAttribute("data-cfg-edit"), 10));
+          } else if (testBtn) {
+            const id = parseInt(testBtn.getAttribute("data-cfg-test"), 10);
+            testBtn.disabled = true;
+            const res = await P.api("/api/storage-configs/" + id + "/test", { method: "POST" });
+            resultEl.textContent = "Test config #" + id + " (" + res.name + "): " + (res.ok ? "OK" : "FAILED") +
+              " bucket=" + res.bucket + (res.key_count !== undefined ? " listed=" + res.key_count : "") +
+              (res.error ? "\nerror: " + res.error : "");
+            resultEl.style.display = "block";
+            P.toast("Connection test " + (res.ok ? "passed" : "failed"), !res.ok);
+            testBtn.disabled = false;
+          } else if (globalBtn) {
+            await P.api("/api/storage-configs/" + globalBtn.getAttribute("data-cfg-global") + "/set-default", {
+              method: "POST",
+              body: { project_id: null },
+            });
+            P.toast("Global default updated");
+            await refresh();
+          }
+        } catch (err) {
+          resultEl.textContent = "Action failed: " + (err.message || err);
+          resultEl.style.display = "block";
+          P.toast(err.message || "Action failed", true);
+          if (testBtn) testBtn.disabled = false;
+        }
+      });
+
+      document.getElementById("set-project-default").addEventListener("click", async function () {
+        const pid = document.getElementById("default-project").value;
+        const cid = document.getElementById("default-config").value;
+        if (!pid || !cid) { P.toast("Pick a project and config", true); return; }
+        try {
+          await P.api("/api/storage-configs/" + cid + "/set-default", {
+            method: "POST",
+            body: { project_id: parseInt(pid, 10) },
+          });
+          P.toast("Project default storage updated");
+          await refresh();
+        } catch (err) {
+          P.toast(err.message || "Could not set default", true);
+        }
+      });
+
+      document.getElementById("clear-project-default").addEventListener("click", async function () {
+        const pid = document.getElementById("default-project").value;
+        if (!pid) { P.toast("Pick a project", true); return; }
+        try {
+          await P.api("/api/projects/" + pid + "/default-storage", {
+            method: "PUT",
+            body: { storage_config_id: null },
+          });
+          P.toast("Project default cleared");
+          await refresh();
+        } catch (err) {
+          P.toast(err.message || "Could not clear default", true);
+        }
+      });
+
+      try {
+        await refresh();
+      } catch (err) {
+        P.toast(err.message || "Failed to load storage configs", true);
+      }
+    })();
+  </script>
+</body>
+</html>

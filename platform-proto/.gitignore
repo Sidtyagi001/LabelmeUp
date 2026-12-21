@@ -1,0 +1,13 @@
+.venv/
+.env
+data/
+.local-s3/
+seed/output/
+__pycache__/
+*.pyc
+.pytest_cache/
+.run/
+*.log
+*.out
+*.err
+moto_test.*

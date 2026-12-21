@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login — Annotation Platform</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="login-wrap">
+    <h1>Annotation Platform</h1>
+    <section class="card">
+      <form id="login-form">
+        <div class="row">
+          <label class="inline" style="flex:1">Email
+            <input id="email" type="email" autocomplete="username" required autofocus>
+          </label>
+        </div>
+        <div class="row">
+          <label class="inline" style="flex:1">Password
+            <input id="password" type="password" autocomplete="current-password" required>
+          </label>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button type="submit">Sign in</button>
+          <span id="login-error" class="badge st-rejected" style="display:none"></span>
+        </div>
+      </form>
+      <div class="hint">
+        Demo (local prototype): first admin is seeded from <code>.env</code>:
+        <b>admin@koi.com</b> / <b>admin123</b>. Leads and annotators are created
+        in the Admin panel.
+      </div>
+    </section>
+  </div>
+  <script src="/static/app.js"></script>
+  <script>
+    (async function () {
+      const P = window.Platform;
+      // If already signed in, go to the role dashboard.
+      if (P.token) {
+        try {
+          const user = await P.api("/api/auth/me");
+          window.location.href =
+            user.role === "admin" ? "/admin" : user.role === "lead" ? "/lead" : "/annotator";
+          return;
+        } catch (e) { /* stay on login */ }
+      }
+      const form = document.getElementById("login-form");
+      const errEl = document.getElementById("login-error");
+      form.addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        errEl.style.display = "none";
+        try {
+          const data = await P.api("/api/auth/login", {
+            method: "POST",
+            body: {
+              email: document.getElementById("email").value.trim(),
+              password: document.getElementById("password").value,
+            },
+          });
+          P.setSession(data.access_token, data.user);
+          window.location.href =
+            data.user.role === "admin"
+              ? "/admin"
+              : data.user.role === "lead"
+              ? "/lead"
+              : "/annotator";
+        } catch (err) {
+          errEl.textContent = err.message || "Login failed";
+          errEl.style.display = "inline-block";
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

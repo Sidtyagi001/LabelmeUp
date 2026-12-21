@@ -1,0 +1,37 @@
+# Virtual environments
+.venv/
+**/.venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local environment and secrets
+.env
+**/.env
+
+# Runtime data / logs / local storage
+data/
+**/data/platform.db*
+.local-s3/
+**/.local-s3/
+.run/
+**/.run/
+*.log
+*.out
+*.err
+moto_test.*
+
+# Labelme runtime artifacts
+.labelme_batch_backup/
+**/.labelme_batch_backup/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

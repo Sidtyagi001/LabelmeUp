@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+sqlalchemy
+boto3
+python-jose[cryptography]
+passlib[bcrypt]
+python-multipart
+pytest
+httpx
+opencv-python-headless
+# optional local S3 fallback for tests / machines without Docker
+moto[server]
