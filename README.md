@@ -1,29 +1,224 @@
 # LabelmeUp
 
-### Offline-first centralized image & video annotation platform with `labelme-batch`
+<p align="center">
+  <a href="https://github.com/Sidtyagi001/LabelmeUp">
+    <img src="docs/assets/hero-banner.png" alt="LabelmeUp — offline-first centralized image and video annotation platform with labelme desktop, FastAPI dashboards, human review, versioned revisions and QA handoff" width="100%">
+  </a>
+</p>
 
-**LabelmeUp** is a local-first, human-in-the-loop data annotation platform that combines:
+<p align="center">
+  <strong>Offline-first centralized image &amp; video annotation platform with <code>labelme-batch</code></strong><br>
+  <sub>labelme 5.4.1 desktop · FastAPI dashboards · SQLite · S3-compatible storage · human review, revision &amp; QA</sub>
+</p>
+
+<p align="center">
+  <a href="#quickstart-tldr"><strong>Quickstart</strong></a> ·
+  <a href="#screenshots"><strong>Screenshots</strong></a> ·
+  <a href="#what-is-labelmeup"><strong>What is LabelmeUp?</strong></a> ·
+  <a href="#architecture"><strong>Architecture</strong></a> ·
+  <a href="#api-reference-summary"><strong>API</strong></a> ·
+  <a href="#quick-answers-faq"><strong>Quick Answers</strong></a> ·
+  <a href="#troubleshooting--faq"><strong>Troubleshooting</strong></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Sidtyagi001/LabelmeUp"><img src="https://img.shields.io/badge/GitHub-Sidtyagi001%2FLabelmeUp-181717?logo=github" alt="LabelmeUp on GitHub"></a>
+  <a href="https://github.com/Sidtyagi001/LabelmeUp/releases/tag/v0.2-proto"><img src="https://img.shields.io/badge/Status-v0.2--proto-orange" alt="LabelmeUp status: v0.2-proto"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="License: GPL-3.0"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&amp;logoColor=white" alt="Python 3.11"></a>
+  <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&amp;logoColor=white" alt="Backend: FastAPI"></a>
+  <a href="https://github.com/wkentaro/labelme"><img src="https://img.shields.io/badge/Desktop-labelme%205.4.1%20%2B%20PyQt5-41CD52" alt="Desktop: labelme 5.4.1 + PyQt5"></a>
+  <a href="https://aws.amazon.com/s3/"><img src="https://img.shields.io/badge/Storage-local%20S3%20%7C%20MinIO%20%7C%20S3%20%7C%20Wasabi-FF9900" alt="Storage: local S3, MinIO, S3, Wasabi"></a>
+  <a href="#how-local-mode-works"><img src="https://img.shields.io/badge/Mode-local--first%20%2F%20offline--capable-4B5563" alt="Mode: local-first / offline-capable"></a>
+</p>
+
+> **Project status:** `v0.2-proto` is a demo/acceptance prototype, not a production-hardened service. All core workflows are implemented and automated tests pass; browser-click, real registry-write, real-display labelme and real cloud-storage checks that remain manual are listed in [What remains unverified](#what-remains-unverified).
+
+---
+
+## What is LabelmeUp?
+
+**LabelmeUp** is an offline-first, human-in-the-loop data annotation platform that combines two sibling projects in one monorepo:
 
 1. **`platform-proto`** — a FastAPI + SQLite + S3-compatible backend and browser dashboards for admins, leads and annotators; and
 2. **`labelme-batch`** — a desktop annotation client built on **labelme 5.4.1** with a built-in **Batch** menu, a **Platform** menu, canonical dataset packaging, split uploads, offline queues, one-time launch tokens and Windows URL-protocol support.
 
 It is designed for computer-vision teams that want a complete **annotation → review → revision → QA** workflow that runs fully offline on one machine, while keeping a clean configuration path to real S3, Wasabi, MinIO, PostgreSQL, HTTPS and production deployment.
 
-[![GitHub](https://img.shields.io/badge/GitHub-Sidtyagi001%2FLabelmeUp-181717?logo=github)](https://github.com/Sidtyagi001/LabelmeUp)
-[![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![labelme](https://img.shields.io/badge/Desktop-labelme%205.4.1%20%2B%20PyQt5-41CD52)](https://github.com/wkentaro/labelme)
-[![Storage](https://img.shields.io/badge/Storage-local%20S3%20%7C%20MinIO%20%7C%20S3%20%7C%20Wasabi-FF9900)](https://aws.amazon.com/s3/)
-[![Offline](https://img.shields.io/badge/Mode-local--first%20%2F%20offline--capable-4B5563)](#how-local-mode-works)
-[![License](https://img.shields.io/badge/License-GPL--3.0-blue)](LICENSE)
-[![Status](https://img.shields.io/badge/Status-v0.2--proto-orange)](#project-status)
+**In one sentence:** LabelmeUp adds a centralized, reviewable, versioned annotation workflow around the familiar offline **labelme** desktop editor — without requiring the cloud.
 
-> **Project status:** `v0.2-proto` is a demo/acceptance prototype, not a production-hardened service. All core workflows are implemented and automated tests pass; browser-click, real registry-write, real-display labelme and real cloud-storage checks that remain manual are listed in [What remains unverified](#what-remains-unverified).
+### LabelmeUp vs. plain labelme
+
+| Capability | Plain labelme desktop | LabelmeUp |
+|---|---|---|
+| Image annotation (polygons, rectangles, labels, flags) | Yes | Yes — via `labelme-batch` |
+| Multi-user roles & scoped assignments | — | Admin / Lead / Annotator, enforced server-side |
+| Video assignment & frame extraction workflow | Not built in | Platform menu: download, extract, annotate, submit |
+| Human review & versioned rework | — | Reject with reason → version + 1 resubmission |
+| Canonical dataset packages & split uploads | — | `labelme-dataset-v1` deterministic zip, resume, versioning |
+| Offline queue & retry | — | Legacy submissions and dataset packages queue and retry |
+| Tracked QA handoff | Manual copies | QA jobs copy approved items to downstream buckets with per-item retry |
+| Storage flexibility | Local disk | Local S3 stand-in, MinIO, S3 or Wasabi; global and per-project configs |
+
+### At a Glance (Key Facts)
+
+| Fact | Detail |
+|---|---|
+| **What is it?** | Offline-first image & video annotation platform with human review, versioned rework and tracked QA handoff |
+| **Monorepo layout** | [`platform-proto/`](platform-proto/) (server + dashboards) and [`labelme-batch/`](labelme-batch/) (desktop client) as siblings |
+| **Desktop client** | labelme 5.4.1 + PyQt5 with **Batch** menu (15 actions) and **Platform** menu (11 actions) |
+| **Backend** | FastAPI + SQLAlchemy + static HTML/CSS/JS dashboards (no frontend build); Python 3.11 |
+| **Database** | SQLite by default (`platform-proto/data/platform.db`); SQLAlchemy URL allows PostgreSQL in production |
+| **Object storage** | Bundled local S3 stand-in (offline default), MinIO via Docker Compose, or S3 / Wasabi / MinIO through storage configs |
+| **Project types** | `annotation` projects with ordered labels; `classification` projects with ordered flags |
+| **Review model** | Immutable versions `1..N` per assignment/batch; rejection requires a reason; rejected work is re-uploaded as version + 1 |
+| **Offline queue** | `%USERPROFILE%\.labelme_platform\queue\` for legacy zips and canonical dataset packages |
+| **Auth & roles** | JWT HS256 + bcrypt; server-side role, ownership and lead-scope checks (`401` / `403` / `404`) |
+| **Security** | Fernet-encrypted S3 secrets, one-time SHA-256 launch tokens, presigned single-object URLs, path/zip-slip validation |
+| **License** | GPL-3.0 (inherits labelme's license) |
+| **Status** | `v0.2-proto` — working demo/acceptance prototype; see [What remains unverified](#what-remains-unverified) |
+| **Tested on** | Windows 10/11, Python 3.11.16, uvicorn, local S3 stand-in, Brave Browser; Linux/macOS scripts included |
+| **Best for** | Computer-vision teams that want labelme's offline desktop workflow plus assignment, review, versioning and QA tracking on one machine |
+
+### Quickstart (TL;DR)
+
+**Prerequisites:** Windows 10/11 (PowerShell), Python 3.11 and [`uv`](https://docs.astral.sh/uv/) (or standard `venv`/`pip`). Docker is optional. Full details, alternatives and environment variables are in [Installation](#installation).
+
+```powershell
+# 1. Clone the monorepo (keep both folders as siblings)
+git clone https://github.com/Sidtyagi001/LabelmeUp.git
+cd LabelmeUp
+
+# 2. Install the platform
+cd platform-proto
+uv venv --python 3.11 .venv
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+.\start.bat
+# Open http://127.0.0.1:8000/login — default admin: admin@koi.com / admin123
+
+# 3. Install and launch labelme-batch (second terminal at repo root; or from platform-proto use: cd ..\labelme-batch)
+cd labelme-batch
+uv venv --python 3.11 .venv
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+uv pip install --python .venv\Scripts\python.exe opencv-python-headless
+uv pip install --python .venv\Scripts\python.exe "onnxruntime==1.19.2"
+.\run.bat
+```
+
+Use the **Platform** menu in labelme to log in, load assignments and project labels, and submit work; use the **Batch** menu for multi-frame operations. See [Running LabelmeUp](#running-labelmeup) and the [Usage Guide — A to Z](#usage-guide--a-to-z) for the full workflow.
+
+---
+
+## Screenshots
+
+> **Real captures of `v0.2-proto`** from an isolated, seeded local demo (demo accounts `@labelmeup.demo`, sample labelme images and generated sample MP4s) running against a temporary SQLite database and local S3 stand-in. No production data is shown.
+
+### labelme desktop in action
+
+<p align="center">
+  <img src="docs/assets/screenshots/labelme-desktop.png" alt="labelme-batch desktop client showing polygon annotations on a shelf image, label list, polygon labels, file list, and the Batch and Platform menus" width="100%">
+</p>
+<p align="center">
+  <sub><strong>labelme-batch desktop</strong> — the familiar labelme 5.4.1 annotation canvas with project labels, polygon labels, multi-frame file list, and the added <strong>Batch</strong> and <strong>Platform</strong> menus.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/labelme-batch-menu.png" alt="labelme Batch menu with copy, delete, apply label, continuity, duplicate detection, quality report, organize dataset and padding actions" width="100%">
+      <br>
+      <strong>Batch menu — 15 multi-frame actions</strong><br>
+      <sub>Copy/delete/apply labels across frames, continuity checks, duplicate detection, label validation, dataset organization, frame/dataset quality reports and match padding.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/labelme-platform-menu.png" alt="labelme Platform menu with login, open dashboard, refresh assignments, download video, extract frames, load project labels, submit annotations, upload dataset package and offline queue actions" width="100%">
+      <br>
+      <strong>Platform menu — 11 workflow actions</strong><br>
+      <sub>Log in, open the dashboard, fetch assignments, download videos, extract frames, load project labels, submit legacy annotations, upload canonical dataset packages and manage the offline queue.</sub>
+    </td>
+  </tr>
+</table>
+
+### Admin dashboard & data intake
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/admin-dashboard.png" alt="LabelmeUp Admin panel showing project stats, user management with roles and lead scope, and projects and label lists" width="100%">
+      <br>
+      <strong>Admin panel</strong><br>
+      <sub>Project stats, user management, role and lead scoping, annotation/classification project setup, ordered labels and flags, legacy video import.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/admin-intake.png" alt="LabelmeUp data intake section with link paste, file upload, raw S3 path scanning and a unified filterable data item list" width="100%">
+      <br>
+      <strong>Unified data intake</strong><br>
+      <sub>Paste S3/object keys, upload files, configure raw S3 prefixes with optional auto-scan, and filter deduplicated data items by project, kind, source, status or SHA-256.</sub>
+    </td>
+  </tr>
+</table>
+
+### Lead dashboard, review loop & upload checks
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/lead-dashboard.png" alt="LabelmeUp Lead dashboard showing scoped project stats and a data intake assignment table with annotator assign controls" width="100%">
+      <br>
+      <strong>Lead dashboard</strong><br>
+      <sub>Scoped project stats, one-click launch into labelme, and atomic assignment of intake items to annotators.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/lead-review.png" alt="LabelmeUp Lead review sections showing legacy submissions, canonical dataset package review with version badges and rejection reasons, and QA push jobs" width="100%">
+      <br>
+      <strong>Submissions, dataset package review & QA push</strong><br>
+      <sub>Approve or reject legacy submissions and canonical dataset packages with required reasons; rejected work returns as v + 1; approved work is copied by tracked QA jobs with per-item status and retry.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/lead-upload-check.png" alt="LabelmeUp Upload check screen with check templates, annotator and project selectors, and S3 list-only results showing found and missing uploads plus unmatched objects" width="100%">
+      <br>
+      <strong>Upload checks</strong><br>
+      <sub>List-only S3 prefix checks for expected annotator uploads, grouped by project, with found/missing status and unmatched-object reporting.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/storage-configs.png" alt="LabelmeUp Storage configurations page showing global and project-scoped S3-compatible endpoints, buckets, masked secrets, default routing and test buttons" width="100%">
+      <br>
+      <strong>Storage configurations</strong><br>
+      <sub>Global and per-project S3-compatible endpoints with encrypted secrets, annotation/raw/QA buckets, default routing and connection tests.</sub>
+    </td>
+  </tr>
+</table>
+
+### Annotator dashboard & dataset packages
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/annotator-dashboard.png" alt="LabelmeUp Annotator dashboard showing work summary, rejected submissions needing revision with lead comments, assigned data items and progress reports" width="100%">
+      <br>
+      <strong>Annotator dashboard</strong><br>
+      <sub>Own work summary, rejection reasons and lead comments that need a revision, assigned data items with download actions, and per-dataset frame progress reports.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/annotator-batches.png" alt="LabelmeUp Annotator dataset upload section with package upload controls, version history, rejection reasons and legacy video assignment statuses" width="100%">
+      <br>
+      <strong>Dataset packages & assignment history</strong><br>
+      <sub>Upload a folder or canonical zip, resume split parts, track submitted/rejected/approved versions and review reasons, and download assigned videos.</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Table of Contents
 
+- [What is LabelmeUp?](#what-is-labelmeup)
+  - [LabelmeUp vs. plain labelme](#labelmeup-vs-plain-labelme)
+  - [At a Glance (Key Facts)](#at-a-glance-key-facts)
+  - [Quickstart (TL;DR)](#quickstart-tldr)
+- [Screenshots](#screenshots)
 - [Why LabelmeUp?](#why-labelmeup)
 - [Feature Overview](#feature-overview)
   - [Platform Backend & Browser Dashboards](#platform-backend--browser-dashboards)
@@ -82,6 +277,7 @@ It is designed for computer-vision teams that want a complete **annotation → r
   - [7. Observability, Backups & Compliance](#7-observability-backups--compliance)
   - [8. Desktop Client Distribution](#8-desktop-client-distribution)
   - [9. Production Readiness Checklist](#9-production-readiness-checklist)
+- [Quick Answers (FAQ)](#quick-answers-faq)
 - [Troubleshooting & FAQ](#troubleshooting--faq)
 - [What Remains Unverified](#what-remains-unverified)
 - [Known Limitations](#known-limitations)
@@ -526,6 +722,9 @@ LabelmeUp/                              # GitHub repo root (monorepo)
 ├── README.md                           # this complete guide
 ├── LICENSE                             # GPL-3.0 (inherited from labelme)
 ├── .gitignore                          # root ignore rules
+├── docs/assets/                        # README hero banner + real screenshots
+│   ├── hero-banner.png
+│   └── screenshots/                    # labelme desktop + platform dashboard captures
 ├── platform-proto/                     # FastAPI backend + browser dashboards
 │   ├── start.bat / stop.bat / reset.bat
 │   ├── start.sh / stop.sh / reset.sh
@@ -1548,6 +1747,79 @@ PRESIGN_EXPIRES=900
 
 ---
 
+## Quick Answers (FAQ)
+
+### What is LabelmeUp in one sentence?
+
+LabelmeUp is an offline-first image and video annotation platform that wraps the **labelme** desktop editor with a local FastAPI server for roles, assignments, canonical dataset packages, human review, versioned rework and tracked QA handoff.
+
+### Is LabelmeUp free and open source?
+
+Yes. The combined repository is distributed under **GPL-3.0** because it includes labelme-derived code. See [`LICENSE`](LICENSE) and [`labelme-batch/LICENSE`](labelme-batch/LICENSE); keep upstream labelme notices when redistributing modified versions.
+
+### Does LabelmeUp work completely offline?
+
+Yes. At runtime, dashboards are static files served by the local FastAPI backend, application state lives in SQLite, objects are stored by the bundled `scripts/local_s3.py` stand-in, and the labelme client can queue submissions and dataset packages when the server is unavailable. Python packages need to be installed once; no cloud, CDN or internet access is needed to use the app.
+
+### Do I need Docker, AWS or Wasabi to run LabelmeUp?
+
+No. Without Docker, `start.bat` automatically runs the local S3 stand-in and initializes buckets. Docker Desktop/Engine can optionally launch MinIO through `docker-compose.yml`. Real S3/Wasabi-compatible storage is configured through `/storage` (global or per-project buckets); real cloud S3/Wasabi remains on the manual-verification list.
+
+### What is the difference between LabelmeUp and labelme?
+
+**labelme** is a single-user desktop annotation editor. **LabelmeUp** keeps that editor (`labelme-batch`) and adds a centralized server and browser dashboards for admin, lead and annotator roles, video/data assignment, upload checks, canonical dataset packaging with split uploads, immutable version history, review/rejection loops, encrypted storage profiles and QA push jobs.
+
+### Which annotation types and project modes are supported?
+
+- **Annotation projects** use ordered labels (for example polygons/rectangles drawn in labelme) on images and extracted video frames.
+- **Classification projects** use ordered flags for image-level review decisions.
+- labelme itself supports its standard shape types and JSON schema; canonical dataset packages accept images (`.jpg`, `.jpeg`, `.png`, `.bmp`, `.webp`, `.tif`, `.tiff`) with labelme annotation JSONs that contain `shapes` and a valid `imagePath`.
+
+### How does the review and resubmission workflow work?
+
+Annotators upload either a legacy annotation zip or a canonical dataset package. A lead reviews the whole submission or package on `/lead`, then **approves** it or **rejects** it with a required reason. Rejected work stays visible to the annotator with the rejection reason; the next upload creates **version + 1**. Approved submissions and dataset batches can then be pushed to QA as tracked jobs, with per-item copy status and retry for failed jobs.
+
+### Can LabelmeUp use MinIO, Amazon S3 or Wasabi?
+
+Yes, by configuration. `/storage` lets admins and leads create global or project-scoped S3-compatible configs with endpoint, public endpoint, annotation/raw/QA buckets, access key, encrypted secret and region. The effective config drives presigned URLs, dataset part/final buckets, checks and QA copies. Only the local stand-in and moto were exercised end-to-end in automated testing.
+
+### What do I need to run LabelmeUp locally?
+
+- Windows 10/11 with PowerShell 5.1+ (Linux/macOS shell scripts are also included)
+- Python **3.11** (tested with CPython 3.11.16) and `uv` or standard `venv`/`pip`
+- Two virtual environments: one for `platform-proto`, one for `labelme-batch`
+- A modern browser (verified with Brave Browser)
+- Optional: Docker Desktop/Engine for MinIO; `onnxruntime==1.19.2` is pinned on Windows to avoid a PyQt5 import-order crash
+
+### Where is local data stored?
+
+- SQLite database: `platform-proto/data/platform.db` (or your `DATABASE_URL`)
+- Local S3 objects: `platform-proto/.local-s3/` by default (or `LOCAL_S3_DATA`)
+- Runtime logs/PIDs: `platform-proto/.run/`
+- Desktop queue and working files: `%USERPROFILE%\.labelme_platform\` (including `queue\`, `videos\`, `work\`)
+
+Back up `platform-proto/data/` and `platform-proto/.local-s3/` to preserve local work; see [Local Mode Deep Dive](#local-mode-deep-dive--files-startup--backup).
+
+### How do I run the automated tests?
+
+From [`Testing & Verification`](#testing--verification):
+
+```powershell
+# Platform (from platform-proto/)
+.\.venv\Scripts\python.exe -m pytest tests -q
+
+# Desktop (from labelme-batch/)
+$env:QT_QPA_PLATFORM="offscreen"; $env:MPLBACKEND="agg"
+.\.venv\Scripts\python.exe -m pytest tests -q
+.\.venv\Scripts\python.exe tests\smoke_platform.py
+```
+
+### Is LabelmeUp production-ready?
+
+No — `v0.2-proto` is a demo/acceptance prototype. It implements the end-to-end workflows and passes its automated suites, but production use requires the hardening in the [Production Deployment Guide](#production-deployment-guide) (TLS, secret management, PostgreSQL, durable workers, real object storage, observability, backups) and the manual checks listed in [What Remains Unverified](#what-remains-unverified).
+
+---
+
 ## Troubleshooting & FAQ
 
 ### `start.bat` fails with `.venv missing`
@@ -1673,6 +1945,7 @@ Manual checks are documented in `platform-proto/docs/MANUAL_TEST.md` and `labelm
 
 Inside the repository:
 
+- [`docs/assets/`](docs/assets/) — README hero banner and real screenshots of the labelme-batch desktop client and platform dashboards (seeded local demo data).
 - [`platform-proto/README.md`](platform-proto/README.md) — platform-focused README with architecture, quick start, demo click-path, screenshots checklist, production change list.
 - [`platform-proto/docs/API.md`](platform-proto/docs/API.md) — complete endpoint reference with payloads, status codes, roles and I2 details.
 - [`platform-proto/docs/PROGRESS.md`](platform-proto/docs/PROGRESS.md) — phase-by-phase implementation log (v0.1 phases 0–7 + I2-0…I2-6).
